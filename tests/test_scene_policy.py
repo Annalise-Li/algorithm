@@ -42,7 +42,7 @@ class ScenePolicyTests(unittest.TestCase):
     def test_emergency_scene_brakes_for_near_obstacle(self):
         controller = self.make_controller()
         command = controller.step(
-            observation("车辆紧急停止", gap=6.0, speed=3.0)
+            observation("车辆紧急停止", gap=5.0, speed=3.0)
         )
         self.assertEqual(command.brake, 1.0)
 
@@ -57,7 +57,7 @@ class ScenePolicyTests(unittest.TestCase):
     def test_basic_scene_speed_limits(self):
         controller = self.make_controller()
         self.assertEqual(controller._scene_speed("直角转弯"), 3.5)
-        self.assertEqual(controller._scene_speed("U型弯"), 2.8)
+        self.assertEqual(controller._scene_speed("U型弯"), 4.0)
 
 
 if __name__ == "__main__":

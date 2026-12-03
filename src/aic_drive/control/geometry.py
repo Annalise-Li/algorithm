@@ -132,6 +132,39 @@ def path_remaining_distance(path: tuple[Vec2, ...], origin: Vec2) -> float:
     return remaining
 
 
+def max_curvature_ahead(
+    path: tuple[Vec2, ...],
+    origin: Vec2,
+    horizon_m: float,
+) -> float:
+    projection = project_point_to_polyline(origin, path)
+    if projection is None or len(path) < 3:
+        return 0.0
+
+    max_curvature = 0.0
+    travelled = 0.0
+    start_index = projection.segment_index
+    for index in range(max(1, start_index), len(path) - 2):
+        first = path[index - 1]
+        middle = path[index]
+        last = path[index + 1]
+        first_length = distance(first, middle)
+        second_length = distance(middle, last)
+        third_length = distance(first, last)
+        denominator = first_length * second_length * third_length
+        if denominator <= 1e-9:
+            continue
+        twice_area = abs(
+            (middle.x - first.x) * (last.y - first.y)
+            - (middle.y - first.y) * (last.x - first.x)
+        )
+        max_curvature = max(max_curvature, 2.0 * twice_area / denominator)
+        travelled += first_length
+        if travelled > horizon_m:
+            break
+    return max_curvature
+
+
 def bearing_to_target(origin: Pose2D, target: Vec2) -> float:
     local = world_to_local(target, origin)
     return atan2(local.y, local.x)

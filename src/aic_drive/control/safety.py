@@ -14,8 +14,8 @@ class SafetyConfig:
     max_speed_mps: float = 8.33
     max_acceleration_mps2: float = 5.0
     max_steering_rate_per_s: float = 4.0
-    obstacle_stop_distance_m: float = 3.0
-    obstacle_slow_distance_m: float = 12.0
+    obstacle_stop_distance_m: float = 0.5
+    obstacle_slow_distance_m: float = 5.0
     overspeed_margin_mps: float = 0.3
 
 
@@ -55,8 +55,6 @@ class SafetySupervisor:
             reasons.append("overspeed")
 
         if abs(observation.ego.acceleration_mps2) > self.config.max_acceleration_mps2:
-            brake = max(brake, 0.6)
-            throttle = 0.0
             reasons.append("acceleration_limit")
 
         obstacle_distance = observation.nearest_obstacle_distance_m

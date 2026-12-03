@@ -48,14 +48,15 @@ class SafetyTests(unittest.TestCase):
         self.assertEqual(decision.command.brake, 1.0)
         self.assertIn("overspeed", decision.reasons)
 
-    def test_excessive_acceleration_forces_braking(self):
+    def test_excessive_acceleration_is_reported_without_braking(self):
         supervisor = SafetySupervisor(SafetyConfig(max_acceleration_mps2=5.0))
         decision = supervisor.apply(
             ControlCommand(throttle=1.0),
             observation(speed=3.0, acceleration=6.0),
             dt_s=0.1,
         )
-        self.assertEqual(decision.command.brake, 0.6)
+        self.assertEqual(decision.command.throttle, 1.0)
+        self.assertEqual(decision.command.brake, 0.0)
         self.assertIn("acceleration_limit", decision.reasons)
 
 

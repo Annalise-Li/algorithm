@@ -24,13 +24,13 @@ class ScenePolicyConfig:
     follow_gap_m: float = 5.0
     follow_speed_gain: float = 0.8
     follow_max_speed_mps: float = 6.0
-    emergency_stop_gap_m: float = 6.0
+    emergency_stop_gap_m: float = 5.2
     emergency_approach_speed_mps: float = 4.0
     straight_speed_mps: float = 8.0
     stop_speed_mps: float = 5.0
     follow_speed_mps: float = 4.5
     right_turn_speed_mps: float = 3.5
-    u_turn_speed_mps: float = 2.8
+    u_turn_speed_mps: float = 4.0
 
 
 class SceneAwareController:

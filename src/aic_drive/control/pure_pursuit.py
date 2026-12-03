@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from math import atan, atan2, cos, sin, sqrt
 
 from aic_drive.control.geometry import (
+    max_curvature_ahead,
     normalize_angle,
     path_remaining_distance,
     point_at_lookahead,
@@ -19,9 +20,9 @@ def _clamp(value: float, lower: float, upper: float) -> float:
 class PurePursuitConfig:
     wheelbase_m: float = 2.7
     max_steering_rad: float = 0.6
-    lookahead_min_m: float = 4.0
-    lookahead_max_m: float = 12.0
-    lookahead_speed_gain_s: float = 0.8
+    lookahead_min_m: float = 2.5
+    lookahead_max_m: float = 8.0
+    lookahead_speed_gain_s: float = 0.7
     max_speed_mps: float = 8.33
     base_throttle: float = 0.05
     throttle_speed_gain_per_mps: float = 0.03
@@ -31,6 +32,8 @@ class PurePursuitConfig:
     route_end_decel_mps2: float = 2.5
     route_end_tolerance_m: float = 0.15
     route_end_stop_speed_mps: float = 0.08
+    max_lateral_acceleration_mps2: float = 2.0
+    curvature_lookahead_m: float = 15.0
 
 
 class PurePursuitController:
@@ -90,6 +93,16 @@ class PurePursuitController:
             if target_speed_mps is None
             else max(0.0, min(self.config.max_speed_mps, target_speed_mps))
         )
+        curvature = max_curvature_ahead(
+            route,
+            observation.ego.pose.position,
+            self.config.curvature_lookahead_m,
+        )
+        if curvature > 1e-6:
+            desired_speed = min(
+                desired_speed,
+                sqrt(self.config.max_lateral_acceleration_mps2 / curvature),
+            )
         if stop_at_route_end:
             remaining = path_remaining_distance(route, observation.ego.pose.position)
             braking_speed = sqrt(
