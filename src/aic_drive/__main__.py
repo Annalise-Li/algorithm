@@ -39,6 +39,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Maximum number of simulation steps; defaults to the config value.",
     )
     parser.add_argument(
+        "--sessions",
+        type=int,
+        default=1,
+        help="Number of consecutive MetaCar scenes to evaluate.",
+    )
+    parser.add_argument(
         "--record-dir",
         type=Path,
         default=Path("records"),
@@ -49,51 +55,61 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> int:
     args = build_parser().parse_args()
+    if args.sessions < 1:
+        raise SystemExit("--sessions must be at least 1")
     config = load_config(args.config)
-    controller = SceneAwareController(
-        follower=PurePursuitController(config.control)
-    )
-    safety = SafetySupervisor(config.safety)
-    if args.adapter == "metacar":
-        from aic_drive.adapters.metacar import MetacarAdapter
+    sessions = args.sessions if args.adapter == "metacar" else 1
+    all_done = True
 
-        adapter = MetacarAdapter()
-        print(
-            "Waiting for the MetaCar scene on 127.0.0.1:5061/5063...",
-            file=sys.stderr,
-            flush=True,
+    for session_index in range(sessions):
+        controller = SceneAwareController(
+            follower=PurePursuitController(config.control)
         )
-    else:
-        adapter = MockBicycleAdapter()
+        safety = SafetySupervisor(config.safety)
+        if args.adapter == "metacar":
+            from aic_drive.adapters.metacar import MetacarAdapter
 
-    recorder = RunRecorder(args.record_dir) if args.record_dir else None
-    try:
-        summary = run_episode(
-            adapter=adapter,
-            algorithm=controller,
-            safety=safety,
-            recorder=recorder,
-            max_steps=args.max_steps or config.runtime.max_steps,
-            dt_s=config.runtime.dt_s,
-        )
-    except KeyboardInterrupt:
-        return 130
-    finally:
-        adapter.close()
-        if recorder is not None:
+            adapter = MetacarAdapter()
+            print(
+                f"Waiting for MetaCar scene {session_index + 1}/{sessions} "
+                "on 127.0.0.1:5061/5063...",
+                file=sys.stderr,
+                flush=True,
+            )
+        else:
+            adapter = MockBicycleAdapter()
+
+        recorder = RunRecorder(args.record_dir)
+        try:
+            summary = run_episode(
+                adapter=adapter,
+                algorithm=controller,
+                safety=safety,
+                recorder=recorder,
+                max_steps=args.max_steps or config.runtime.max_steps,
+                dt_s=config.runtime.dt_s,
+            )
+        except KeyboardInterrupt:
+            return 130
+        finally:
+            adapter.close()
             recorder.close()
 
-    print(
-        json.dumps(
-            {
-                **summary.to_dict(),
-                "run_dir": str(recorder.run_dir) if recorder else None,
-            },
-            ensure_ascii=False,
-            indent=2,
+        all_done = all_done and summary.done
+        print(
+            json.dumps(
+                {
+                    "session": session_index + 1,
+                    **summary.to_dict(),
+                    "run_dir": str(recorder.run_dir),
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+            flush=True,
         )
-    )
-    return 0 if summary.done else 1
+
+    return 0 if all_done else 1
 
 
 if __name__ == "__main__":

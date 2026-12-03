@@ -49,10 +49,15 @@ class ScenePolicyTests(unittest.TestCase):
     def test_single_scene_stops_at_route_end(self):
         controller = self.make_controller()
         command = controller.step(
-            observation("车辆停止", x=49.5, speed=0.1)
+            observation("车辆停止", x=49.95, speed=0.05)
         )
         self.assertEqual(command.brake, 1.0)
         self.assertEqual(command.gear, "P")
+
+    def test_basic_scene_speed_limits(self):
+        controller = self.make_controller()
+        self.assertEqual(controller._scene_speed("直角转弯"), 3.5)
+        self.assertEqual(controller._scene_speed("U型弯"), 2.8)
 
 
 if __name__ == "__main__":

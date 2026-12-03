@@ -60,6 +60,13 @@ Start the scene from the platform only after the adapter is waiting. MetaCar
 `127.0.0.1:5063`; `5049` is not a SceneAPI data port in this SDK version.
 Runs are recorded under `records/` by default.
 
+To evaluate several downloaded scenes in one process, keep the command running
+with `--sessions` and start the scenes in the client one after another:
+
+```powershell
+.\.venv\Scripts\python.exe -m aic_drive --adapter metacar --sessions 6
+```
+
 To save a replay:
 
 ```powershell

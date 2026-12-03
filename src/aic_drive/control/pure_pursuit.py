@@ -23,11 +23,14 @@ class PurePursuitConfig:
     lookahead_max_m: float = 12.0
     lookahead_speed_gain_s: float = 0.8
     max_speed_mps: float = 8.33
-    throttle_gain: float = 0.5
-    brake_gain: float = 0.8
+    base_throttle: float = 0.05
+    throttle_speed_gain_per_mps: float = 0.03
+    max_throttle: float = 0.3
+    brake_speed_gain_per_mps: float = 0.12
+    max_brake: float = 0.45
     route_end_decel_mps2: float = 2.5
-    route_end_tolerance_m: float = 0.8
-    route_end_stop_speed_mps: float = 0.15
+    route_end_tolerance_m: float = 0.15
+    route_end_stop_speed_mps: float = 0.08
 
 
 class PurePursuitController:
@@ -102,12 +105,25 @@ class PurePursuitController:
                 return ControlCommand(brake=1.0, gear="P")
 
         speed_error = desired_speed - speed
-        throttle = _clamp(speed_error * self.config.throttle_gain, 0.0, 1.0)
-        brake = _clamp(-speed_error * self.config.brake_gain, 0.0, 1.0)
+        if speed_error >= 0.0:
+            throttle = _clamp(
+                self.config.base_throttle
+                + speed_error * self.config.throttle_speed_gain_per_mps,
+                0.0,
+                self.config.max_throttle,
+            )
+            brake = 0.0
+        else:
+            throttle = 0.0
+            brake = _clamp(
+                -speed_error * self.config.brake_speed_gain_per_mps,
+                0.0,
+                self.config.max_brake,
+            )
 
         # A large heading error at speed should reduce throttle before turning.
         if abs(alpha) > 1.0 and speed > 2.0:
-            throttle *= 0.25
+            throttle *= 0.5
 
         return ControlCommand(
             throttle=throttle,

@@ -43,6 +43,9 @@ def run_episode(
         safety.reset()
 
     total_reward = 0.0
+    max_speed_mps = 0.0
+    max_abs_acceleration_mps2 = 0.0
+    safety_event_counts: dict[str, int] = {}
     steps = 0
     last_result: StepResult | None = None
     done = False
@@ -69,6 +72,13 @@ def run_episode(
 
         last_result = adapter.step(command)
         total_reward += last_result.reward
+        max_speed_mps = max(max_speed_mps, abs(observation.ego.speed_mps))
+        max_abs_acceleration_mps2 = max(
+            max_abs_acceleration_mps2,
+            abs(observation.ego.acceleration_mps2),
+        )
+        for reason in reasons:
+            safety_event_counts[reason] = safety_event_counts.get(reason, 0) + 1
         steps = step + 1
         if recorder is not None:
             recorder.record_step(
@@ -85,6 +95,13 @@ def run_episode(
             break
 
     info = dict(last_result.info) if last_result is not None else {}
+    info.update(
+        {
+            "max_speed_mps": max_speed_mps,
+            "max_abs_acceleration_mps2": max_abs_acceleration_mps2,
+            "safety_event_counts": safety_event_counts,
+        }
+    )
     if not done:
         info["reason"] = "max_steps_reached"
     if recorder is not None:

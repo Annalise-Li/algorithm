@@ -6,8 +6,14 @@
     "lookahead_max_m": 12.0,
     "lookahead_speed_gain_s": 0.8,
     "max_speed_mps": 8.33,
-    "throttle_gain": 0.5,
-    "brake_gain": 0.8
+    "base_throttle": 0.05,
+    "throttle_speed_gain_per_mps": 0.03,
+    "max_throttle": 0.3,
+    "brake_speed_gain_per_mps": 0.12,
+    "max_brake": 0.45,
+    "route_end_decel_mps2": 2.5,
+    "route_end_tolerance_m": 0.15,
+    "route_end_stop_speed_mps": 0.08
   },
   "safety": {
     "max_speed_mps": 8.33,
