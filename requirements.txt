@@ -1,2 +1,5 @@
-# Runtime currently uses only the Python standard library.
+# The offline runtime uses only the Python standard library. The pinned SDK
+# packages are required only for --adapter metacar.
+metacar==0.4.0
+metacar-multiagent==0.1.2
 

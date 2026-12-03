@@ -1,0 +1,138 @@
+import unittest
+from math import radians
+from types import SimpleNamespace
+
+from aic_drive.adapters.metacar import MetacarAdapter
+from aic_drive.domain import ControlCommand
+
+
+def _message(
+    *,
+    used_time=1.0,
+    x=0.0,
+    y=0.0,
+    heading_degrees=0.0,
+    speed=2.0,
+    obstacles=(),
+):
+    return SimpleNamespace(
+        trajectory=[SimpleNamespace(x=0.0, y=0.0), SimpleNamespace(x=20.0, y=0.0)],
+        pose_gnss=SimpleNamespace(
+            pos_x=x,
+            pos_y=y,
+            ori_z=heading_degrees,
+        ),
+        main_vehicle=SimpleNamespace(
+            speed=speed,
+            length=4.0,
+            width=2.0,
+            gear=SimpleNamespace(name="DRIVE"),
+        ),
+        obstacles=list(obstacles),
+        scene_status=SimpleNamespace(
+            sub_scene_name="车辆直行",
+            used_time=used_time,
+            time_limit=120.0,
+        ),
+    )
+
+
+class FakeSceneAPI:
+    def __init__(self, messages):
+        self._messages = messages
+        self.connect_calls = 0
+        self.controls = []
+
+    def connect(self):
+        self.connect_calls += 1
+
+    def get_scene_static_data(self):
+        return SimpleNamespace(
+            route=[SimpleNamespace(x=0.0, y=0.0), SimpleNamespace(x=30.0, y=0.0)]
+        )
+
+    def main_loop(self):
+        for message in self._messages:
+            yield message, []
+
+    def set_vehicle_control(self, control):
+        self.controls.append(control)
+
+
+class DisconnectingSceneAPI(FakeSceneAPI):
+    def main_loop(self):
+        yield self._messages[0], []
+        raise ConnectionResetError("scene disconnected")
+
+
+class MetacarAdapterTests(unittest.TestCase):
+    def test_reset_maps_pose_route_and_obstacle_clearance(self):
+        obstacle = SimpleNamespace(
+            pos_x=10.0,
+            pos_y=0.0,
+            length=2.0,
+        )
+        api = FakeSceneAPI([_message(obstacles=[obstacle])])
+        adapter = MetacarAdapter(api, control_builder=lambda command: command)
+
+        observation = adapter.reset()
+
+        self.assertEqual(api.connect_calls, 1)
+        self.assertAlmostEqual(observation.ego.pose.x, 0.0)
+        self.assertAlmostEqual(observation.ego.speed_mps, 2.0)
+        self.assertEqual(observation.route[-1].x, 20.0)
+        self.assertAlmostEqual(observation.nearest_obstacle_distance_m, 7.0)
+        self.assertEqual(observation.metadata["scene_name"], "车辆直行")
+
+    def test_step_sends_control_and_finishes_when_scene_closes(self):
+        api = FakeSceneAPI([_message(), _message(used_time=1.1, speed=3.0)])
+        adapter = MetacarAdapter(api, control_builder=lambda command: command)
+        adapter.reset()
+
+        result = adapter.step(ControlCommand(throttle=0.3, steering=0.1))
+        final_result = adapter.step(ControlCommand())
+
+        self.assertEqual(
+            api.controls,
+            [ControlCommand(throttle=0.3, steering=0.1), ControlCommand()],
+        )
+        self.assertFalse(result.done)
+        self.assertAlmostEqual(
+            result.observation.ego.acceleration_mps2,
+            10.0,
+        )
+        self.assertTrue(final_result.done)
+        self.assertEqual(final_result.info["reason"], "scene_finished")
+
+    def test_close_sends_parking_control_while_scene_is_active(self):
+        api = FakeSceneAPI([_message()])
+        adapter = MetacarAdapter(api, control_builder=lambda command: command)
+        adapter.reset()
+
+        adapter.close()
+
+        self.assertEqual(len(api.controls), 1)
+        self.assertEqual(api.controls[0].gear, "P")
+        self.assertEqual(api.controls[0].brake, 1.0)
+
+    def test_heading_is_converted_from_degrees_to_radians(self):
+        api = FakeSceneAPI([_message(heading_degrees=90.0)])
+        adapter = MetacarAdapter(api, control_builder=lambda command: command)
+
+        observation = adapter.reset()
+
+        self.assertAlmostEqual(observation.ego.pose.heading_rad, -radians(90.0))
+
+    def test_step_treats_connection_reset_as_finished(self):
+        api = DisconnectingSceneAPI([_message()])
+        adapter = MetacarAdapter(api, control_builder=lambda command: command)
+        adapter.reset()
+
+        result = adapter.step(ControlCommand())
+
+        self.assertTrue(result.done)
+        self.assertEqual(result.info["reason"], "scene_finished")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -12,6 +12,11 @@ dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
+metacar = ["metacar==0.4.0", "metacar-multiagent==0.1.2"]
+official = [
+    "metacar==0.4.0",
+    "metacar-multiagent==0.1.2",
+]
 
 [project.scripts]
 aic-drive-demo = "aic_drive.__main__:main"
