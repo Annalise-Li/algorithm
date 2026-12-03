@@ -41,8 +41,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--record-dir",
         type=Path,
-        default=None,
-        help="Optional directory used to store a replayable run.",
+        default=Path("records"),
+        help="Directory used to store replayable runs.",
     )
     return parser
 

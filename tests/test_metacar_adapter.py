@@ -1,8 +1,9 @@
 import unittest
+from importlib.util import find_spec
 from math import radians
 from types import SimpleNamespace
 
-from aic_drive.adapters.metacar import MetacarAdapter
+from aic_drive.adapters.metacar import MetacarAdapter, _build_vehicle_control
 from aic_drive.domain import ControlCommand
 
 
@@ -123,6 +124,11 @@ class MetacarAdapterTests(unittest.TestCase):
         observation = adapter.reset()
 
         self.assertAlmostEqual(observation.ego.pose.heading_rad, -radians(90.0))
+
+    @unittest.skipUnless(find_spec("metacar"), "MetaCar SDK is not installed")
+    def test_internal_left_steering_is_inverted_for_official_control(self):
+        control = _build_vehicle_control(ControlCommand(steering=0.4))
+        self.assertAlmostEqual(control.steering, -0.4)
 
     def test_step_treats_connection_reset_as_finished(self):
         api = DisconnectingSceneAPI([_message()])

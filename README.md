@@ -58,6 +58,7 @@ $env:PYTHONPATH = "src"
 Start the scene from the platform only after the adapter is waiting. MetaCar
 0.4.0 listens for scene data on `127.0.0.1:5061` and the camera stream on
 `127.0.0.1:5063`; `5049` is not a SceneAPI data port in this SDK version.
+Runs are recorded under `records/` by default.
 
 To save a replay:
 

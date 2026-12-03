@@ -36,7 +36,8 @@ def _build_vehicle_control(command: ControlCommand) -> Any:
     return VehicleControl(
         throttle=0.0 if emergency_stop else command.throttle,
         brake=1.0 if emergency_stop else command.brake,
-        steering=command.steering,
+        # Official MetaCar uses +1 for right; internal control uses +1 for left.
+        steering=-command.steering,
         gear=gear,
     )
 
