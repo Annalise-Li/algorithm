@@ -1,9 +1,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import atan, atan2, cos, sin
+from math import atan, atan2, cos, sin, sqrt
 
-from aic_drive.control.geometry import normalize_angle, point_at_lookahead
+from aic_drive.control.geometry import (
+    normalize_angle,
+    path_remaining_distance,
+    point_at_lookahead,
+)
 from aic_drive.domain import ControlCommand, Observation
 
 
@@ -21,6 +25,9 @@ class PurePursuitConfig:
     max_speed_mps: float = 8.33
     throttle_gain: float = 0.5
     brake_gain: float = 0.8
+    route_end_decel_mps2: float = 2.5
+    route_end_tolerance_m: float = 0.8
+    route_end_stop_speed_mps: float = 0.15
 
 
 class PurePursuitController:
@@ -31,7 +38,13 @@ class PurePursuitController:
     def reset(self, observation: Observation) -> None:
         self._route = observation.route
 
-    def step(self, observation: Observation) -> ControlCommand:
+    def step(
+        self,
+        observation: Observation,
+        *,
+        target_speed_mps: float | None = None,
+        stop_at_route_end: bool = False,
+    ) -> ControlCommand:
         route = observation.route or self._route
         if len(route) < 2:
             return ControlCommand(brake=1.0, gear="D")
@@ -69,7 +82,25 @@ class PurePursuitController:
             1.0,
         )
 
-        desired_speed = self.config.max_speed_mps
+        desired_speed = (
+            self.config.max_speed_mps
+            if target_speed_mps is None
+            else max(0.0, min(self.config.max_speed_mps, target_speed_mps))
+        )
+        if stop_at_route_end:
+            remaining = path_remaining_distance(route, observation.ego.pose.position)
+            braking_speed = sqrt(
+                2.0
+                * self.config.route_end_decel_mps2
+                * max(0.0, remaining - self.config.route_end_tolerance_m)
+            )
+            desired_speed = min(desired_speed, braking_speed)
+            if (
+                remaining <= self.config.route_end_tolerance_m
+                and speed <= self.config.route_end_stop_speed_mps
+            ):
+                return ControlCommand(brake=1.0, gear="P")
+
         speed_error = desired_speed - speed
         throttle = _clamp(speed_error * self.config.throttle_gain, 0.0, 1.0)
         brake = _clamp(-speed_error * self.config.brake_gain, 0.0, 1.0)

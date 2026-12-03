@@ -80,8 +80,9 @@ class MetacarAdapterTests(unittest.TestCase):
         self.assertEqual(api.connect_calls, 1)
         self.assertAlmostEqual(observation.ego.pose.x, 0.0)
         self.assertAlmostEqual(observation.ego.speed_mps, 2.0)
-        self.assertEqual(observation.route[-1].x, 20.0)
+        self.assertEqual(observation.route[-1].x, 30.0)
         self.assertAlmostEqual(observation.nearest_obstacle_distance_m, 7.0)
+        self.assertAlmostEqual(observation.forward_obstacle_center_distance_m, 10.0)
         self.assertEqual(observation.metadata["scene_name"], "车辆直行")
 
     def test_step_sends_control_and_finishes_when_scene_closes(self):

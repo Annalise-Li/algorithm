@@ -79,6 +79,7 @@ class Observation:
     ego: EgoState
     route: tuple[Vec2, ...] = ()
     nearest_obstacle_distance_m: float | None = None
+    forward_obstacle_center_distance_m: float | None = None
     metadata: Mapping[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -87,6 +88,7 @@ class Observation:
             "ego": self.ego.to_dict(),
             "route": [point.to_dict() for point in self.route],
             "nearest_obstacle_distance_m": self.nearest_obstacle_distance_m,
+            "forward_obstacle_center_distance_m": self.forward_obstacle_center_distance_m,
             "metadata": dict(self.metadata),
         }
 
@@ -99,6 +101,11 @@ class Observation:
             nearest_obstacle_distance_m=(
                 float(data["nearest_obstacle_distance_m"])
                 if data.get("nearest_obstacle_distance_m") is not None
+                else None
+            ),
+            forward_obstacle_center_distance_m=(
+                float(data["forward_obstacle_center_distance_m"])
+                if data.get("forward_obstacle_center_distance_m") is not None
                 else None
             ),
             metadata=dict(data.get("metadata", {})),

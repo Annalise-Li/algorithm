@@ -3,6 +3,7 @@ from math import pi
 
 from aic_drive.control.geometry import (
     normalize_angle,
+    path_remaining_distance,
     point_at_lookahead,
     project_point_to_polyline,
     world_to_local,
@@ -35,6 +36,11 @@ class GeometryTests(unittest.TestCase):
         self.assertIsNotNone(target)
         self.assertAlmostEqual(target.x, 10.0)
         self.assertAlmostEqual(target.y, 2.0)
+
+    def test_path_remaining_distance(self):
+        path = (Vec2(0.0, 0.0), Vec2(10.0, 0.0), Vec2(10.0, 10.0))
+        remaining = path_remaining_distance(path, Vec2(7.0, 0.0))
+        self.assertAlmostEqual(remaining, 13.0)
 
 
 if __name__ == "__main__":

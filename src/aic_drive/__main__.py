@@ -8,6 +8,7 @@ from pathlib import Path
 from aic_drive.adapters.mock import MockBicycleAdapter
 from aic_drive.config import load_config
 from aic_drive.control.pure_pursuit import PurePursuitController
+from aic_drive.control.scene_policy import SceneAwareController
 from aic_drive.control.safety import SafetySupervisor
 from aic_drive.runtime.loop import run_episode
 from aic_drive.runtime.recording import RunRecorder
@@ -49,7 +50,9 @@ def build_parser() -> argparse.ArgumentParser:
 def main() -> int:
     args = build_parser().parse_args()
     config = load_config(args.config)
-    controller = PurePursuitController(config.control)
+    controller = SceneAwareController(
+        follower=PurePursuitController(config.control)
+    )
     safety = SafetySupervisor(config.safety)
     if args.adapter == "metacar":
         from aic_drive.adapters.metacar import MetacarAdapter

@@ -116,6 +116,22 @@ def point_at_lookahead(
     return path[-1]
 
 
+def path_remaining_distance(path: tuple[Vec2, ...], origin: Vec2) -> float:
+    projection = project_point_to_polyline(origin, path)
+    if projection is None:
+        return 0.0
+    if len(path) < 2:
+        return distance(origin, projection.point)
+
+    remaining = distance(projection.point, path[projection.segment_index + 1])
+    for start, end in zip(
+        path[projection.segment_index + 1 :],
+        path[projection.segment_index + 2 :],
+    ):
+        remaining += distance(start, end)
+    return remaining
+
+
 def bearing_to_target(origin: Pose2D, target: Vec2) -> float:
     local = world_to_local(target, origin)
     return atan2(local.y, local.x)
