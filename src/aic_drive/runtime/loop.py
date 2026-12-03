@@ -1,0 +1,108 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from aic_drive.control.safety import SafetySupervisor
+from aic_drive.domain import Observation, StepResult
+from aic_drive.protocols import Algorithm, SimulatorAdapter
+from aic_drive.runtime.recording import RunRecorder
+
+
+@dataclass(frozen=True)
+class EpisodeSummary:
+    steps: int
+    total_reward: float
+    done: bool
+    duration_s: float
+    final_observation: Observation
+    info: dict
+
+    def to_dict(self) -> dict:
+        return {
+            "steps": self.steps,
+            "total_reward": self.total_reward,
+            "done": self.done,
+            "duration_s": self.duration_s,
+            "final_observation": self.final_observation.to_dict(),
+            "info": dict(self.info),
+        }
+
+
+def run_episode(
+    adapter: SimulatorAdapter,
+    algorithm: Algorithm,
+    *,
+    safety: SafetySupervisor | None = None,
+    recorder: RunRecorder | None = None,
+    max_steps: int = 2000,
+    dt_s: float = 0.1,
+) -> EpisodeSummary:
+    observation = adapter.reset()
+    algorithm.reset(observation)
+    if safety is not None:
+        safety.reset()
+
+    total_reward = 0.0
+    steps = 0
+    last_result: StepResult | None = None
+    done = False
+
+    if recorder is not None:
+        recorder.start(
+            {
+                "adapter": type(adapter).__name__,
+                "algorithm": type(algorithm).__name__,
+                "dt_s": dt_s,
+                "max_steps": max_steps,
+            }
+        )
+
+    for step in range(max_steps):
+        raw_command = algorithm.step(observation)
+        if safety is None:
+            command = raw_command
+            reasons: tuple[str, ...] = ()
+        else:
+            decision = safety.apply(raw_command, observation, dt_s)
+            command = decision.command
+            reasons = decision.reasons
+
+        last_result = adapter.step(command)
+        total_reward += last_result.reward
+        steps = step + 1
+        if recorder is not None:
+            recorder.record_step(
+                step=step,
+                observation=observation,
+                raw_command=raw_command,
+                command=command,
+                safety_reasons=reasons,
+                result=last_result,
+            )
+        observation = last_result.observation
+        if last_result.done:
+            done = True
+            break
+
+    info = dict(last_result.info) if last_result is not None else {}
+    if not done:
+        info["reason"] = "max_steps_reached"
+    if recorder is not None:
+        recorder.finish(
+            {
+                "steps": steps,
+                "total_reward": total_reward,
+                "done": done,
+                "info": info,
+            }
+        )
+
+    return EpisodeSummary(
+        steps=steps,
+        total_reward=total_reward,
+        done=done,
+        duration_s=observation.timestamp_s,
+        final_observation=observation,
+        info=info,
+    )
+

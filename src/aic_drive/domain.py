@@ -1,0 +1,157 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from math import hypot
+from typing import Any, Mapping
+
+
+def _clamp(value: float, lower: float, upper: float) -> float:
+    return max(lower, min(upper, value))
+
+
+@dataclass(frozen=True)
+class Vec2:
+    x: float
+    y: float
+
+    def distance_to(self, other: "Vec2") -> float:
+        return hypot(self.x - other.x, self.y - other.y)
+
+    def to_dict(self) -> dict[str, float]:
+        return {"x": self.x, "y": self.y}
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "Vec2":
+        return cls(x=float(data["x"]), y=float(data["y"]))
+
+
+@dataclass(frozen=True)
+class Pose2D:
+    x: float
+    y: float
+    heading_rad: float
+
+    @property
+    def position(self) -> Vec2:
+        return Vec2(self.x, self.y)
+
+    def to_dict(self) -> dict[str, float]:
+        return {
+            "x": self.x,
+            "y": self.y,
+            "heading_rad": self.heading_rad,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "Pose2D":
+        return cls(
+            x=float(data["x"]),
+            y=float(data["y"]),
+            heading_rad=float(data["heading_rad"]),
+        )
+
+
+@dataclass(frozen=True)
+class EgoState:
+    pose: Pose2D
+    speed_mps: float
+    acceleration_mps2: float = 0.0
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "pose": self.pose.to_dict(),
+            "speed_mps": self.speed_mps,
+            "acceleration_mps2": self.acceleration_mps2,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "EgoState":
+        return cls(
+            pose=Pose2D.from_dict(data["pose"]),
+            speed_mps=float(data["speed_mps"]),
+            acceleration_mps2=float(data.get("acceleration_mps2", 0.0)),
+        )
+
+
+@dataclass(frozen=True)
+class Observation:
+    timestamp_s: float
+    ego: EgoState
+    route: tuple[Vec2, ...] = ()
+    nearest_obstacle_distance_m: float | None = None
+    metadata: Mapping[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "timestamp_s": self.timestamp_s,
+            "ego": self.ego.to_dict(),
+            "route": [point.to_dict() for point in self.route],
+            "nearest_obstacle_distance_m": self.nearest_obstacle_distance_m,
+            "metadata": dict(self.metadata),
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "Observation":
+        return cls(
+            timestamp_s=float(data["timestamp_s"]),
+            ego=EgoState.from_dict(data["ego"]),
+            route=tuple(Vec2.from_dict(point) for point in data.get("route", [])),
+            nearest_obstacle_distance_m=(
+                float(data["nearest_obstacle_distance_m"])
+                if data.get("nearest_obstacle_distance_m") is not None
+                else None
+            ),
+            metadata=dict(data.get("metadata", {})),
+        )
+
+
+@dataclass(frozen=True)
+class ControlCommand:
+    throttle: float = 0.0
+    brake: float = 0.0
+    steering: float = 0.0
+    gear: str = "D"
+    emergency_stop: bool = False
+
+    def __post_init__(self) -> None:
+        if self.gear not in {"D", "N", "R", "P"}:
+            raise ValueError(f"unsupported gear: {self.gear}")
+        object.__setattr__(self, "throttle", _clamp(self.throttle, 0.0, 1.0))
+        object.__setattr__(self, "brake", _clamp(self.brake, 0.0, 1.0))
+        object.__setattr__(self, "steering", _clamp(self.steering, -1.0, 1.0))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "throttle": self.throttle,
+            "brake": self.brake,
+            "steering": self.steering,
+            "gear": self.gear,
+            "emergency_stop": self.emergency_stop,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "ControlCommand":
+        return cls(
+            throttle=float(data.get("throttle", 0.0)),
+            brake=float(data.get("brake", 0.0)),
+            steering=float(data.get("steering", 0.0)),
+            gear=str(data.get("gear", "D")),
+            emergency_stop=bool(data.get("emergency_stop", False)),
+        )
+
+
+@dataclass(frozen=True)
+class StepResult:
+    observation: Observation
+    done: bool
+    reward: float = 0.0
+    info: Mapping[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "observation": self.observation.to_dict(),
+            "done": self.done,
+            "reward": self.reward,
+            "info": dict(self.info),
+        }
+

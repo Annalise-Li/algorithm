@@ -1,0 +1,64 @@
+import unittest
+
+from aic_drive.control.safety import SafetyConfig, SafetySupervisor
+from aic_drive.domain import ControlCommand, EgoState, Observation, Pose2D
+
+
+def observation(speed=0.0, obstacle=None, acceleration=0.0):
+    return Observation(
+        timestamp_s=0.0,
+        ego=EgoState(
+            pose=Pose2D(x=0.0, y=0.0, heading_rad=0.0),
+            speed_mps=speed,
+            acceleration_mps2=acceleration,
+        ),
+        nearest_obstacle_distance_m=obstacle,
+    )
+
+
+class SafetyTests(unittest.TestCase):
+    def test_steering_rate_is_limited(self):
+        supervisor = SafetySupervisor(SafetyConfig(max_steering_rate_per_s=2.0))
+        decision = supervisor.apply(
+            ControlCommand(throttle=0.5, steering=1.0),
+            observation(),
+            dt_s=0.1,
+        )
+        self.assertAlmostEqual(decision.command.steering, 0.2)
+        self.assertIn("steering_rate_limited", decision.reasons)
+
+    def test_near_obstacle_forces_emergency_stop(self):
+        supervisor = SafetySupervisor(SafetyConfig(obstacle_stop_distance_m=3.0))
+        decision = supervisor.apply(
+            ControlCommand(throttle=1.0),
+            observation(speed=2.0, obstacle=2.0),
+            dt_s=0.1,
+        )
+        self.assertTrue(decision.command.emergency_stop)
+        self.assertEqual(decision.command.brake, 1.0)
+        self.assertIn("obstacle_stop_distance", decision.reasons)
+
+    def test_overspeed_forces_braking(self):
+        supervisor = SafetySupervisor(SafetyConfig(max_speed_mps=5.0))
+        decision = supervisor.apply(
+            ControlCommand(throttle=1.0),
+            observation(speed=6.0),
+            dt_s=0.1,
+        )
+        self.assertEqual(decision.command.brake, 1.0)
+        self.assertIn("overspeed", decision.reasons)
+
+    def test_excessive_acceleration_forces_braking(self):
+        supervisor = SafetySupervisor(SafetyConfig(max_acceleration_mps2=5.0))
+        decision = supervisor.apply(
+            ControlCommand(throttle=1.0),
+            observation(speed=3.0, acceleration=6.0),
+            dt_s=0.1,
+        )
+        self.assertEqual(decision.command.brake, 0.6)
+        self.assertIn("acceleration_limit", decision.reasons)
+
+
+if __name__ == "__main__":
+    unittest.main()
+

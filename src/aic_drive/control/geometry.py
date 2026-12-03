@@ -1,0 +1,122 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from math import atan2, cos, hypot, pi, sin
+
+from aic_drive.domain import Pose2D, Vec2
+
+
+def normalize_angle(angle_rad: float) -> float:
+    return (angle_rad + pi) % (2.0 * pi) - pi
+
+
+def distance(first: Vec2, second: Vec2) -> float:
+    return hypot(second.x - first.x, second.y - first.y)
+
+
+def world_to_local(position: Vec2, origin: Pose2D) -> Vec2:
+    dx = position.x - origin.x
+    dy = position.y - origin.y
+    cos_heading = cos(origin.heading_rad)
+    sin_heading = sin(origin.heading_rad)
+    return Vec2(
+        x=cos_heading * dx + sin_heading * dy,
+        y=-sin_heading * dx + cos_heading * dy,
+    )
+
+
+def local_to_world(position: Vec2, origin: Pose2D) -> Vec2:
+    cos_heading = cos(origin.heading_rad)
+    sin_heading = sin(origin.heading_rad)
+    return Vec2(
+        x=origin.x + cos_heading * position.x - sin_heading * position.y,
+        y=origin.y + sin_heading * position.x + cos_heading * position.y,
+    )
+
+
+@dataclass(frozen=True)
+class Projection:
+    point: Vec2
+    segment_index: int
+    segment_fraction: float
+    distance_m: float
+
+
+def project_point_to_segment(
+    point: Vec2,
+    start: Vec2,
+    end: Vec2,
+    segment_index: int = 0,
+) -> Projection:
+    dx = end.x - start.x
+    dy = end.y - start.y
+    length_sq = dx * dx + dy * dy
+    if length_sq <= 1e-12:
+        fraction = 0.0
+        projected = start
+    else:
+        fraction = (
+            (point.x - start.x) * dx + (point.y - start.y) * dy
+        ) / length_sq
+        fraction = max(0.0, min(1.0, fraction))
+        projected = Vec2(start.x + fraction * dx, start.y + fraction * dy)
+    return Projection(
+        point=projected,
+        segment_index=segment_index,
+        segment_fraction=fraction,
+        distance_m=distance(point, projected),
+    )
+
+
+def project_point_to_polyline(point: Vec2, path: tuple[Vec2, ...]) -> Projection | None:
+    if not path:
+        return None
+    if len(path) == 1:
+        return Projection(
+            point=path[0],
+            segment_index=0,
+            segment_fraction=0.0,
+            distance_m=distance(point, path[0]),
+        )
+
+    best: Projection | None = None
+    for index, (start, end) in enumerate(zip(path, path[1:])):
+        candidate = project_point_to_segment(point, start, end, index)
+        if best is None or candidate.distance_m < best.distance_m:
+            best = candidate
+    return best
+
+
+def point_at_lookahead(
+    path: tuple[Vec2, ...],
+    origin: Vec2,
+    lookahead_m: float,
+) -> Vec2 | None:
+    projection = project_point_to_polyline(origin, path)
+    if projection is None:
+        return None
+    if len(path) == 1 or lookahead_m <= 0.0:
+        return projection.point
+
+    remaining = lookahead_m
+    for index in range(projection.segment_index, len(path) - 1):
+        start = path[index]
+        end = path[index + 1]
+        fraction = projection.segment_fraction if index == projection.segment_index else 0.0
+        segment_length = distance(start, end)
+        available = segment_length * (1.0 - fraction)
+        if available >= remaining and segment_length > 1e-9:
+            next_fraction = fraction + remaining / segment_length
+            return Vec2(
+                x=start.x + next_fraction * (end.x - start.x),
+                y=start.y + next_fraction * (end.y - start.y),
+            )
+        remaining -= available
+
+    return path[-1]
+
+
+def bearing_to_target(origin: Pose2D, target: Vec2) -> float:
+    local = world_to_local(target, origin)
+    return atan2(local.y, local.x)
+

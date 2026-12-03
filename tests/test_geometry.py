@@ -1,0 +1,42 @@
+import unittest
+from math import pi
+
+from aic_drive.control.geometry import (
+    normalize_angle,
+    point_at_lookahead,
+    project_point_to_polyline,
+    world_to_local,
+)
+from aic_drive.domain import Pose2D, Vec2
+
+
+class GeometryTests(unittest.TestCase):
+    def test_normalize_angle(self):
+        self.assertAlmostEqual(normalize_angle(3.0 * pi), -pi)
+        self.assertAlmostEqual(normalize_angle(1.5 * pi), -0.5 * pi)
+
+    def test_world_to_local_for_rotated_pose(self):
+        pose = Pose2D(x=10.0, y=20.0, heading_rad=pi / 2.0)
+        local = world_to_local(Vec2(10.0, 25.0), pose)
+        self.assertAlmostEqual(local.x, 5.0)
+        self.assertAlmostEqual(local.y, 0.0)
+
+    def test_projection_to_polyline(self):
+        path = (Vec2(0.0, 0.0), Vec2(10.0, 0.0), Vec2(10.0, 10.0))
+        projection = project_point_to_polyline(Vec2(7.0, 2.0), path)
+        self.assertIsNotNone(projection)
+        self.assertEqual(projection.segment_index, 0)
+        self.assertAlmostEqual(projection.point.x, 7.0)
+        self.assertAlmostEqual(projection.distance_m, 2.0)
+
+    def test_lookahead_across_segment_boundary(self):
+        path = (Vec2(0.0, 0.0), Vec2(10.0, 0.0), Vec2(10.0, 10.0))
+        target = point_at_lookahead(path, Vec2(8.0, 0.0), 4.0)
+        self.assertIsNotNone(target)
+        self.assertAlmostEqual(target.x, 10.0)
+        self.assertAlmostEqual(target.y, 2.0)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
