@@ -67,6 +67,13 @@ with `--sessions` and start the scenes in the client one after another:
 .\.venv\Scripts\python.exe -m aic_drive --adapter metacar --sessions 6
 ```
 
+Start only one SmartCar scene window at a time. If a failed launch leaves a
+concatenated scene JSON cache, close every SmartCar window and repair the cache:
+
+```powershell
+.\.venv\Scripts\python.exe .\scripts\repair_scene_cache.py
+```
+
 To save a replay:
 
 ```powershell
