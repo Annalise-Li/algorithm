@@ -4,14 +4,15 @@ Last updated: 2026-12-04
 
 ## Branch and Release State
 
-- Development branch: `feature/foundation`
+- Development branch: `feature/scenes-10-19`
+- Stable first-nine branch: `feature/foundation` at `5211ee8`
 - Last tested release tag: `v0.2.0-six-scenes`
 - Integration branch: `main`
 - Merge policy: do not merge into `main` unless explicitly requested.
 
 ## Current Scope
 
-The first nine single-vehicle scenes have been exercised:
+The first nine single-vehicle scenes are implemented and confirmed:
 
 1. 车辆直行
 2. 车辆停止
@@ -22,6 +23,15 @@ The first nine single-vehicle scenes have been exercised:
 7. 连续转弯
 8. 环形转弯
 9. 匝道行驶
+
+Scenes 10-14 are implemented on `feature/scenes-10-19` and are ready for the
+next simulator regression:
+
+10. 限速行驶
+11. 车辆变道
+12. 环岛驶入、驶出
+13. 左侧车道超车
+14. 辅路驶入、驶出
 
 The entry point supports several scenes in one process:
 
@@ -48,6 +58,16 @@ Recorded on 2026-12-04 with isolated single-scene runs:
 | 连续转弯 | 110.00 | Full score; no road-edge penalty |
 | 环形转弯 | 110.00 | Full score in 94.78 s; no road-edge penalty |
 | 匝道行驶 | 110.00 | Full score in 60.00 s; no road-edge penalty |
+
+Additional development observations:
+
+| Scene | Latest result | Notes |
+|---|---|---|
+| 限速行驶 | 100.00 | Completed in 19.57 s with no overspeed penalty |
+| 车辆变道 | Retest required | Old generic obstacle guard stopped in front of an adjacent-lane cone |
+| 环岛驶入、驶出 | Pending UI test | Scene package is present locally |
+| 左侧车道超车 | Retest required | Old generic obstacle guard followed the lead car until timeout |
+| 辅路驶入、驶出 | Pending download and UI test | Scene is available from page 2 of the client |
 
 Official scoring is shown in the SmartCar UI. The SDK does not return the score,
 so `total_reward` in the terminal remains an internal placeholder.
@@ -85,6 +105,18 @@ so `total_reward` in the terminal remains an internal placeholder.
   110.00 score and no road-edge penalty.
 - Disabled unnecessary route-end braking for the ramp scene and raised its
   curve throughput. The final UI run completed in 60.00 s with a 110.00 score.
+- Added turn-signal fields to control commands and passed them through the
+  safety supervisor and MetaCar adapter.
+- Exposed the nearest forward obstacle's lateral offset so overtaking logic can
+  distinguish same-lane traffic from adjacent-lane objects.
+- Added a lane-change policy that follows the scene's built-in lateral route,
+  uses the right turn signal, and bypasses the generic obstacle stop for the
+  adjacent-lane cone.
+- Added a left-overtake state machine that shifts the reference path left,
+  holds the passing lane, returns to the original lane near the endpoint, and
+  signals both transitions.
+- Added dedicated speed, lateral-acceleration, brake, and lookahead settings
+  for the speed-limit, roundabout, and auxiliary-road scenes.
 
 ## Files to Review Next
 
@@ -129,7 +161,8 @@ Git. They can be analyzed directly from the workspace.
 
 ## Immediate Next Actions
 
-1. Preserve the confirmed 110-point behavior for scenes 1-9.
-2. Keep future controller changes scoped behind scene-specific settings.
-3. Re-run the full nine-scene regression only after another code audit.
+1. Keep scenes 1-9 protected on `feature/foundation`.
+2. UI-test scenes 10-14 on `feature/scenes-10-19`.
+3. Download scene 14 from the client if it is not installed yet.
+4. Re-run the full regression only after a code audit.
 

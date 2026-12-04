@@ -80,6 +80,7 @@ class Observation:
     route: tuple[Vec2, ...] = ()
     nearest_obstacle_distance_m: float | None = None
     forward_obstacle_center_distance_m: float | None = None
+    forward_obstacle_lateral_m: float | None = None
     target_point: Vec2 | None = None
     metadata: Mapping[str, Any] = field(default_factory=dict)
 
@@ -90,6 +91,7 @@ class Observation:
             "route": [point.to_dict() for point in self.route],
             "nearest_obstacle_distance_m": self.nearest_obstacle_distance_m,
             "forward_obstacle_center_distance_m": self.forward_obstacle_center_distance_m,
+            "forward_obstacle_lateral_m": self.forward_obstacle_lateral_m,
             "target_point": (
                 self.target_point.to_dict()
                 if self.target_point is not None
@@ -114,6 +116,11 @@ class Observation:
                 if data.get("forward_obstacle_center_distance_m") is not None
                 else None
             ),
+            forward_obstacle_lateral_m=(
+                float(data["forward_obstacle_lateral_m"])
+                if data.get("forward_obstacle_lateral_m") is not None
+                else None
+            ),
             target_point=(
                 Vec2.from_dict(data["target_point"])
                 if data.get("target_point") is not None
@@ -130,6 +137,10 @@ class ControlCommand:
     steering: float = 0.0
     gear: str = "D"
     emergency_stop: bool = False
+    left_blinker_on: bool = False
+    right_blinker_on: bool = False
+    hazard_lights_on: bool = False
+    headlights_on: bool = False
 
     def __post_init__(self) -> None:
         if self.gear not in {"D", "N", "R", "P"}:
@@ -145,6 +156,10 @@ class ControlCommand:
             "steering": self.steering,
             "gear": self.gear,
             "emergency_stop": self.emergency_stop,
+            "left_blinker_on": self.left_blinker_on,
+            "right_blinker_on": self.right_blinker_on,
+            "hazard_lights_on": self.hazard_lights_on,
+            "headlights_on": self.headlights_on,
         }
 
     @classmethod
@@ -155,6 +170,10 @@ class ControlCommand:
             steering=float(data.get("steering", 0.0)),
             gear=str(data.get("gear", "D")),
             emergency_stop=bool(data.get("emergency_stop", False)),
+            left_blinker_on=bool(data.get("left_blinker_on", False)),
+            right_blinker_on=bool(data.get("right_blinker_on", False)),
+            hazard_lights_on=bool(data.get("hazard_lights_on", False)),
+            headlights_on=bool(data.get("headlights_on", False)),
         )
 
 

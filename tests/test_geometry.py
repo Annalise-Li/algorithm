@@ -3,6 +3,7 @@ from math import pi
 
 from aic_drive.control.geometry import (
     normalize_angle,
+    offset_polyline,
     path_remaining_distance,
     point_at_lookahead,
     project_point_to_polyline,
@@ -13,6 +14,17 @@ from aic_drive.domain import Pose2D, Vec2
 
 
 class GeometryTests(unittest.TestCase):
+    def test_offset_polyline_uses_left_positive_normal(self):
+        path = (Vec2(0.0, 0.0), Vec2(10.0, 0.0))
+
+        left = offset_polyline(path, 2.0)
+        right = offset_polyline(path, -2.0)
+
+        self.assertAlmostEqual(left[0].y, 2.0)
+        self.assertAlmostEqual(left[1].y, 2.0)
+        self.assertAlmostEqual(right[0].y, -2.0)
+        self.assertAlmostEqual(right[1].y, -2.0)
+
     def test_normalize_angle(self):
         self.assertAlmostEqual(normalize_angle(3.0 * pi), -pi)
         self.assertAlmostEqual(normalize_angle(1.5 * pi), -0.5 * pi)

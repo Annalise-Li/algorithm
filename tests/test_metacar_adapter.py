@@ -86,6 +86,7 @@ class MetacarAdapterTests(unittest.TestCase):
         self.assertEqual(observation.route[-1].x, 30.0)
         self.assertAlmostEqual(observation.nearest_obstacle_distance_m, 7.0)
         self.assertAlmostEqual(observation.forward_obstacle_center_distance_m, 10.0)
+        self.assertAlmostEqual(observation.forward_obstacle_lateral_m, 0.0)
         self.assertEqual(observation.metadata["scene_name"], "车辆直行")
 
     def test_step_sends_control_and_finishes_when_scene_closes(self):
@@ -127,6 +128,19 @@ class MetacarAdapterTests(unittest.TestCase):
 
         self.assertAlmostEqual(observation.ego.pose.heading_rad, -radians(90.0))
 
+    def test_forward_obstacle_lateral_offset_is_exposed(self):
+        obstacle = SimpleNamespace(
+            pos_x=10.0,
+            pos_y=1.0,
+            length=2.0,
+        )
+        api = FakeSceneAPI([_message(obstacles=[obstacle])])
+        adapter = MetacarAdapter(api, control_builder=lambda command: command)
+
+        observation = adapter.reset()
+
+        self.assertAlmostEqual(observation.forward_obstacle_lateral_m, 1.0)
+
     def test_scene_end_point_is_mapped_to_target_point(self):
         api = FakeSceneAPI(
             [
@@ -150,6 +164,14 @@ class MetacarAdapterTests(unittest.TestCase):
     def test_internal_left_steering_is_inverted_for_official_control(self):
         control = _build_vehicle_control(ControlCommand(steering=0.4))
         self.assertAlmostEqual(control.steering, -0.4)
+
+    @unittest.skipUnless(find_spec("metacar"), "MetaCar SDK is not installed")
+    def test_turn_signals_are_forwarded_to_official_control(self):
+        control = _build_vehicle_control(
+            ControlCommand(left_blinker_on=True, right_blinker_on=False)
+        )
+        self.assertTrue(control.left_blinker_on)
+        self.assertFalse(control.right_blinker_on)
 
     def test_step_treats_connection_reset_as_finished(self):
         api = DisconnectingSceneAPI([_message()])

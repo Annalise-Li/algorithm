@@ -1,8 +1,12 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import sqrt
 
+from aic_drive.control.geometry import (
+    offset_polyline,
+    path_remaining_distance,
+)
 from aic_drive.control.pure_pursuit import PurePursuitController
 from aic_drive.domain import ControlCommand, Observation
 
@@ -38,6 +42,11 @@ class ScenePolicyConfig:
     continuous_turn_speed_mps: float = 3.0
     ring_turn_speed_mps: float = 8.0
     ramp_speed_mps: float = 8.0
+    speed_limit_scene_speed_mps: float = 5.0
+    lane_change_speed_mps: float = 5.5
+    roundabout_speed_mps: float = 4.5
+    overtake_speed_mps: float = 5.5
+    auxiliary_road_speed_mps: float = 4.5
     u_turn_cross_track_gain_per_m: float = 3.0
     ring_cross_track_gain_per_m: float = 3.0
     complex_turn_cross_track_gain_per_m: float = 4.0
@@ -55,6 +64,28 @@ class ScenePolicyConfig:
     ramp_curvature_lookahead_m: float = 10.0
     ring_max_brake: float = 0.20
     ramp_max_brake: float = 0.20
+    lane_change_cross_track_gain_per_m: float = 2.0
+    roundabout_cross_track_gain_per_m: float = 3.0
+    overtake_cross_track_gain_per_m: float = 0.3
+    auxiliary_road_cross_track_gain_per_m: float = 2.0
+    roundabout_max_lateral_acceleration_mps2: float = 4.0
+    auxiliary_road_max_lateral_acceleration_mps2: float = 3.0
+    roundabout_curve_max_throttle: float = 0.08
+    auxiliary_road_curve_max_throttle: float = 0.08
+    lane_change_signal_duration_s: float = 6.0
+    overtake_trigger_gap_m: float = 14.0
+    overtake_lateral_tolerance_m: float = 1.5
+    overtake_lane_offset_m: float = 4.0
+    overtake_offset_rate_mps: float = 1.0
+    overtake_hold_s: float = 8.0
+    overtake_return_s: float = 2.0
+    overtake_merge_zone_m: float = 15.0
+    roundabout_curve_lookahead_m: float = 4.0
+    auxiliary_road_curve_lookahead_m: float = 4.0
+    roundabout_curvature_lookahead_m: float = 12.0
+    auxiliary_road_curvature_lookahead_m: float = 10.0
+    roundabout_max_brake: float = 0.15
+    auxiliary_road_max_brake: float = 0.15
 
 
 class SceneAwareController:
@@ -68,10 +99,14 @@ class SceneAwareController:
         self.follower = follower or PurePursuitController()
         self.config = config or ScenePolicyConfig()
         self._scene_name = ""
+        self._overtake_active = False
+        self._overtake_started_s = 0.0
 
     def reset(self, observation: Observation) -> None:
         self.follower.reset(observation)
         self._scene_name = str(observation.metadata.get("scene_name", ""))
+        self._overtake_active = False
+        self._overtake_started_s = 0.0
 
     def step(self, observation: Observation) -> ControlCommand:
         scene_name = str(observation.metadata.get("scene_name", self._scene_name))
@@ -82,6 +117,10 @@ class SceneAwareController:
         normalized_scene_name = scene_name.casefold()
         is_ring_turn = "环形转弯" in normalized_scene_name
         is_ramp = "匝道行驶" in normalized_scene_name
+        is_lane_change = "车辆变道" in normalized_scene_name
+        is_roundabout = "环岛" in normalized_scene_name
+        is_overtake = "超车" in normalized_scene_name
+        is_auxiliary_road = "辅路" in normalized_scene_name
         stop_at_route_end = (
             "连续场景" not in scene_name
             and not is_follow
@@ -124,6 +163,50 @@ class SceneAwareController:
             0.0,
             self.follower.config.max_speed_mps,
         )
+        control_observation = observation
+        left_blinker_on = False
+        right_blinker_on = False
+        if is_overtake:
+            self._update_overtake_state(
+                observation,
+                trigger_gap_m=self.config.overtake_trigger_gap_m,
+            )
+            if self._overtake_active:
+                elapsed_s = max(
+                    0.0,
+                    observation.timestamp_s - self._overtake_started_s,
+                )
+                remaining_m = path_remaining_distance(
+                    observation.route,
+                    observation.ego.pose.position,
+                )
+                lateral_offset = self._overtake_offset(
+                    elapsed_s,
+                    remaining_m,
+                )
+                if lateral_offset > 1e-6:
+                    control_observation = replace(
+                        observation,
+                        route=offset_polyline(observation.route, lateral_offset),
+                    )
+                returning = elapsed_s > self.config.overtake_hold_s
+                left_blinker_on = not returning
+                right_blinker_on = returning and lateral_offset > 0.05
+                target_speed = min(
+                    target_speed,
+                    self.config.overtake_speed_mps,
+                )
+                if gap is not None and gap <= 5.0:
+                    target_speed = min(
+                        target_speed,
+                        max(0.0, gap - 3.0) * 1.5,
+                    )
+        elif is_lane_change:
+            right_blinker_on = (
+                observation.timestamp_s
+                <= self.config.lane_change_signal_duration_s
+            )
+
         stop_point = (
             observation.target_point
             if "车辆停止" in scene_name
@@ -140,6 +223,14 @@ class SceneAwareController:
             cross_track_gain = self.config.complex_turn_cross_track_gain_per_m
         elif is_ramp:
             cross_track_gain = self.config.ramp_cross_track_gain_per_m
+        elif is_lane_change:
+            cross_track_gain = self.config.lane_change_cross_track_gain_per_m
+        elif is_roundabout:
+            cross_track_gain = self.config.roundabout_cross_track_gain_per_m
+        elif is_overtake:
+            cross_track_gain = self.config.overtake_cross_track_gain_per_m
+        elif is_auxiliary_road:
+            cross_track_gain = self.config.auxiliary_road_cross_track_gain_per_m
         else:
             cross_track_gain = None
         max_brake = self.config.emergency_max_brake if is_emergency_stop else None
@@ -147,6 +238,10 @@ class SceneAwareController:
             max_brake = self.config.ring_max_brake
         elif is_ramp:
             max_brake = self.config.ramp_max_brake
+        elif is_roundabout:
+            max_brake = self.config.roundabout_max_brake
+        elif is_auxiliary_road:
+            max_brake = self.config.auxiliary_road_max_brake
         throttle_speed_gain = (
             self.config.ring_throttle_speed_gain_per_mps
             if is_ring_turn
@@ -161,8 +256,62 @@ class SceneAwareController:
             if is_ring_turn
             else self.config.ramp_max_throttle if is_ramp else None
         )
-        return self.follower.step(
-            observation,
+        if is_ramp:
+            curvature_lookahead = self.config.ramp_curvature_lookahead_m
+        elif is_roundabout:
+            curvature_lookahead = self.config.roundabout_curvature_lookahead_m
+        elif is_auxiliary_road:
+            curvature_lookahead = (
+                self.config.auxiliary_road_curvature_lookahead_m
+            )
+        else:
+            curvature_lookahead = None
+
+        if is_ring_turn:
+            lateral_acceleration_limit = (
+                self.config.ring_max_lateral_acceleration_mps2
+            )
+        elif is_ramp:
+            lateral_acceleration_limit = (
+                self.config.ramp_max_lateral_acceleration_mps2
+            )
+        elif is_roundabout:
+            lateral_acceleration_limit = (
+                self.config.roundabout_max_lateral_acceleration_mps2
+            )
+        elif is_auxiliary_road:
+            lateral_acceleration_limit = (
+                self.config.auxiliary_road_max_lateral_acceleration_mps2
+            )
+        else:
+            lateral_acceleration_limit = None
+
+        if is_ring_turn:
+            curve_throttle_limit = self.config.ring_curve_max_throttle
+        elif is_ramp:
+            curve_throttle_limit = self.config.ramp_curve_max_throttle
+        elif is_roundabout:
+            curve_throttle_limit = self.config.roundabout_curve_max_throttle
+        elif is_auxiliary_road:
+            curve_throttle_limit = (
+                self.config.auxiliary_road_curve_max_throttle
+            )
+        else:
+            curve_throttle_limit = None
+
+        if is_ring_turn:
+            curve_lookahead = self.config.ring_curve_lookahead_m
+        elif is_ramp:
+            curve_lookahead = self.config.ramp_curve_lookahead_m
+        elif is_roundabout:
+            curve_lookahead = self.config.roundabout_curve_lookahead_m
+        elif is_auxiliary_road:
+            curve_lookahead = self.config.auxiliary_road_curve_lookahead_m
+        else:
+            curve_lookahead = None
+
+        command = self.follower.step(
+            control_observation,
             target_speed_mps=target_speed,
             stop_at_route_end=stop_at_route_end,
             stop_point=stop_point,
@@ -170,37 +319,60 @@ class SceneAwareController:
             max_brake=max_brake,
             throttle_speed_gain_per_mps=throttle_speed_gain,
             max_throttle=max_throttle,
-            curvature_lookahead_m=(
-                self.config.ramp_curvature_lookahead_m if is_ramp else None
-            ),
-            max_lateral_acceleration_mps2=(
-                self.config.ring_max_lateral_acceleration_mps2
-                if is_ring_turn
-                else (
-                    self.config.ramp_max_lateral_acceleration_mps2
-                    if is_ramp
-                    else None
-                )
-            ),
-            curve_max_throttle=(
-                self.config.ring_curve_max_throttle
-                if is_ring_turn
-                else (
-                    self.config.ramp_curve_max_throttle
-                    if is_ramp
-                    else None
-                )
-            ),
-            curve_lookahead_m=(
-                self.config.ring_curve_lookahead_m
-                if is_ring_turn
-                else (
-                    self.config.ramp_curve_lookahead_m
-                    if is_ramp
-                    else None
-                )
-            ),
+            curvature_lookahead_m=curvature_lookahead,
+            max_lateral_acceleration_mps2=lateral_acceleration_limit,
+            curve_max_throttle=curve_throttle_limit,
+            curve_lookahead_m=curve_lookahead,
         )
+        return replace(
+            command,
+            left_blinker_on=left_blinker_on,
+            right_blinker_on=right_blinker_on,
+        )
+
+    def _update_overtake_state(
+        self,
+        observation: Observation,
+        *,
+        trigger_gap_m: float,
+    ) -> None:
+        if self._overtake_active:
+            return
+        gap = observation.forward_obstacle_center_distance_m
+        lateral = observation.forward_obstacle_lateral_m
+        same_lane = (
+            lateral is not None
+            and abs(lateral) <= self.config.overtake_lateral_tolerance_m
+        )
+        if gap is not None and gap <= trigger_gap_m and (
+            lateral is None or same_lane
+        ):
+            self._overtake_active = True
+            self._overtake_started_s = observation.timestamp_s
+        elif observation.timestamp_s >= 3.0:
+            self._overtake_active = True
+            self._overtake_started_s = observation.timestamp_s
+
+    def _overtake_offset(self, elapsed_s: float, remaining_m: float) -> float:
+        lane_offset = self.config.overtake_lane_offset_m
+        offset = min(
+            lane_offset,
+            elapsed_s * self.config.overtake_offset_rate_mps,
+        )
+        if elapsed_s > self.config.overtake_hold_s:
+            return_offset = (
+                elapsed_s - self.config.overtake_hold_s
+            ) * lane_offset / max(self.config.overtake_return_s, 1e-6)
+            offset = max(0.0, lane_offset - return_offset)
+        if remaining_m < self.config.overtake_merge_zone_m:
+            merge_fraction = _clamp(
+                (remaining_m - 2.0)
+                / max(self.config.overtake_merge_zone_m - 2.0, 1e-6),
+                0.0,
+                1.0,
+            )
+            offset = min(offset, lane_offset * merge_fraction)
+        return _clamp(offset, 0.0, lane_offset)
 
     def _scene_speed(self, scene_name: str) -> float:
         normalized = scene_name.casefold()
@@ -220,6 +392,16 @@ class SceneAwareController:
             return self.config.ring_turn_speed_mps
         if "匝道行驶" in normalized:
             return self.config.ramp_speed_mps
+        if "限速行驶" in normalized:
+            return self.config.speed_limit_scene_speed_mps
+        if "车辆变道" in normalized:
+            return self.config.lane_change_speed_mps
+        if "环岛" in normalized:
+            return self.config.roundabout_speed_mps
+        if "超车" in normalized:
+            return self.config.overtake_speed_mps
+        if "辅路" in normalized:
+            return self.config.auxiliary_road_speed_mps
         if "车辆直行" in normalized:
             return self.config.straight_speed_mps
         return self.follower.config.max_speed_mps

@@ -5,9 +5,17 @@ from aic_drive.control.scene_policy import SceneAwareController
 from aic_drive.domain import EgoState, Observation, Pose2D, Vec2
 
 
-def observation(scene_name, gap=None, x=0.0, speed=0.0, target=None):
+def observation(
+    scene_name,
+    gap=None,
+    x=0.0,
+    speed=0.0,
+    target=None,
+    lateral=None,
+    timestamp=0.0,
+):
     return Observation(
-        timestamp_s=0.0,
+        timestamp_s=timestamp,
         ego=EgoState(
             pose=Pose2D(x=x, y=0.0, heading_rad=0.0),
             speed_mps=speed,
@@ -17,6 +25,7 @@ def observation(scene_name, gap=None, x=0.0, speed=0.0, target=None):
             None if gap is None else max(0.0, gap - 3.0)
         ),
         forward_obstacle_center_distance_m=gap,
+        forward_obstacle_lateral_m=lateral,
         target_point=target,
         metadata={"scene_name": scene_name},
     )
@@ -93,6 +102,43 @@ class ScenePolicyTests(unittest.TestCase):
         self.assertEqual(controller._scene_speed("连续转弯"), 3.0)
         self.assertEqual(controller._scene_speed("环形转弯"), 8.0)
         self.assertEqual(controller._scene_speed("匝道行驶"), 8.0)
+        self.assertEqual(controller._scene_speed("限速行驶"), 5.0)
+        self.assertEqual(controller._scene_speed("车辆变道"), 5.5)
+        self.assertEqual(controller._scene_speed("环岛驶入、驶出"), 4.5)
+        self.assertEqual(controller._scene_speed("左侧车道超车"), 5.5)
+        self.assertEqual(controller._scene_speed("辅路驶入、驶出"), 4.5)
+
+    def test_lane_change_scene_uses_right_signal(self):
+        controller = self.make_controller()
+
+        command = controller.step(observation("车辆变道", timestamp=1.0))
+
+        self.assertTrue(command.right_blinker_on)
+        self.assertFalse(command.left_blinker_on)
+
+    def test_overtake_scene_shifts_left_and_signals(self):
+        controller = self.make_controller()
+        first = controller.step(
+            observation(
+                "左侧车道超车",
+                gap=10.0,
+                lateral=0.2,
+                timestamp=3.1,
+            )
+        )
+        second = controller.step(
+            observation(
+                "左侧车道超车",
+                gap=10.0,
+                lateral=0.2,
+                timestamp=4.1,
+            )
+        )
+
+        self.assertTrue(controller._overtake_active)
+        self.assertTrue(first.left_blinker_on)
+        self.assertTrue(second.left_blinker_on)
+        self.assertGreater(second.steering, 0.0)
 
     def test_timed_sweeping_scenes_use_scene_throttle_profile(self):
         controller = self.make_controller()

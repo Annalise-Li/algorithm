@@ -8,6 +8,18 @@ from aic_drive.runtime.recording import RunRecorder, iter_replay
 
 
 class RecordingTests(unittest.TestCase):
+    def test_control_command_round_trip_preserves_lights(self):
+        command = ControlCommand(
+            throttle=0.2,
+            left_blinker_on=True,
+            hazard_lights_on=True,
+            headlights_on=True,
+        )
+
+        restored = ControlCommand.from_dict(command.to_dict())
+
+        self.assertEqual(restored, command)
+
     def test_round_trip_replay(self):
         observation = Observation(
             timestamp_s=0.0,

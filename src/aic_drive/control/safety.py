@@ -60,7 +60,12 @@ class SafetySupervisor:
 
         obstacle_distance = observation.nearest_obstacle_distance_m
         scene_name = str(observation.metadata.get("scene_name", ""))
-        scene_controls_gap = "车辆跟随" in scene_name or "紧急停止" in scene_name
+        scene_controls_gap = (
+            "车辆跟随" in scene_name
+            or "紧急停止" in scene_name
+            or "车辆变道" in scene_name
+            or "超车" in scene_name
+        )
         if obstacle_distance is not None and not scene_controls_gap:
             if obstacle_distance <= self.config.obstacle_stop_distance_m:
                 brake = 1.0
@@ -95,6 +100,10 @@ class SafetySupervisor:
             steering=_clamp(steering, -1.0, 1.0),
             gear=command.gear,
             emergency_stop=emergency_stop,
+            left_blinker_on=command.left_blinker_on,
+            right_blinker_on=command.right_blinker_on,
+            hazard_lights_on=command.hazard_lights_on,
+            headlights_on=command.headlights_on,
         )
         self._previous_steering = safe_command.steering
         return SafetyDecision(command=safe_command, reasons=tuple(reasons))

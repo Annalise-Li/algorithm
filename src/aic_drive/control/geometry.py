@@ -154,6 +154,37 @@ def signed_cross_track_distance(
     return cross / segment_length
 
 
+def offset_polyline(
+    path: tuple[Vec2, ...],
+    lateral_m: float,
+) -> tuple[Vec2, ...]:
+    if len(path) < 2 or abs(lateral_m) <= 1e-9:
+        return path
+
+    offset_points: list[Vec2] = []
+    for index, point in enumerate(path):
+        if index == 0:
+            previous_point, next_point = point, path[1]
+        elif index == len(path) - 1:
+            previous_point, next_point = path[index - 1], point
+        else:
+            previous_point = path[index - 1]
+            next_point = path[index + 1]
+        dx = next_point.x - previous_point.x
+        dy = next_point.y - previous_point.y
+        length = hypot(dx, dy)
+        if length <= 1e-9:
+            offset_points.append(point)
+            continue
+        offset_points.append(
+            Vec2(
+                x=point.x - lateral_m * dy / length,
+                y=point.y + lateral_m * dx / length,
+            )
+        )
+    return tuple(offset_points)
+
+
 def max_curvature_ahead(
     path: tuple[Vec2, ...],
     origin: Vec2,

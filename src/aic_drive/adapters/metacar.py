@@ -39,6 +39,10 @@ def _build_vehicle_control(command: ControlCommand) -> Any:
         # Official MetaCar uses +1 for right; internal control uses +1 for left.
         steering=-command.steering,
         gear=gear,
+        left_blinker_on=command.left_blinker_on,
+        right_blinker_on=command.right_blinker_on,
+        hazard_lights_on=command.hazard_lights_on,
+        headlights_on=command.headlights_on,
     )
 
 
@@ -64,14 +68,15 @@ def _target_point(sim_car_msg: Any, static_data: Any) -> Vec2 | None:
     return None
 
 
-def _forward_obstacle_distances(sim_car_msg: Any) -> tuple[float | None, float | None]:
+def _forward_obstacle_distances(
+    sim_car_msg: Any,
+) -> tuple[float | None, float | None, float | None]:
     pose = sim_car_msg.pose_gnss
     heading = -radians(float(pose.ori_z))
     cos_heading = cos(heading)
     sin_heading = sin(heading)
     ego_length = float(getattr(sim_car_msg.main_vehicle, "length", 0.0))
-    clearances: list[float] = []
-    center_distances: list[float] = []
+    candidates: list[tuple[float, float, float]] = []
 
     for obstacle in getattr(sim_car_msg, "obstacles", ()):
         dx = float(obstacle.pos_x) - float(pose.pos_x)
@@ -85,12 +90,13 @@ def _forward_obstacle_distances(sim_car_msg: Any) -> tuple[float | None, float |
 
         obstacle_length = float(getattr(obstacle, "length", 0.0))
         clearance = longitudinal - (ego_length + obstacle_length) / 2.0
-        clearances.append(max(0.0, clearance))
-        center_distances.append(longitudinal)
+        candidates.append((max(0.0, clearance), longitudinal, lateral))
 
-    if not center_distances:
-        return None, None
-    return min(clearances), min(center_distances)
+    if not candidates:
+        return None, None, None
+    nearest_clearance = min(candidate[0] for candidate in candidates)
+    forward = min(candidates, key=lambda candidate: candidate[1])
+    return nearest_clearance, forward[1], forward[2]
 
 
 class MetacarAdapter:
@@ -213,9 +219,11 @@ class MetacarAdapter:
         self._previous_speed_mps = speed_mps
 
         pose = sim_car_msg.pose_gnss
-        obstacle_clearance, obstacle_center_distance = _forward_obstacle_distances(
-            sim_car_msg
-        )
+        (
+            obstacle_clearance,
+            obstacle_center_distance,
+            obstacle_lateral,
+        ) = _forward_obstacle_distances(sim_car_msg)
         return Observation(
             timestamp_s=timestamp_s,
             ego=EgoState(
@@ -230,6 +238,7 @@ class MetacarAdapter:
             route=_route_points(sim_car_msg, self._static_data),
             nearest_obstacle_distance_m=obstacle_clearance,
             forward_obstacle_center_distance_m=obstacle_center_distance,
+            forward_obstacle_lateral_m=obstacle_lateral,
             target_point=_target_point(sim_car_msg, self._static_data),
             metadata={
                 "adapter": "metacar",
