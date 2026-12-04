@@ -1,14 +1,18 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from math import sqrt
+from math import cos, sin, sqrt
 
 from aic_drive.control.geometry import (
     offset_polyline,
     path_remaining_distance,
 )
 from aic_drive.control.pure_pursuit import PurePursuitController
-from aic_drive.domain import ControlCommand, Observation
+from aic_drive.domain import (
+    ControlCommand,
+    Observation,
+    TrafficLightObservation,
+)
 
 SUPPORTED_BASIC_SCENES = (
     "车辆直行",
@@ -46,6 +50,11 @@ class ScenePolicyConfig:
     lane_change_speed_mps: float = 5.5
     roundabout_speed_mps: float = 5.2
     overtake_speed_mps: float = 5.5
+    complex_overtake_speed_mps: float = 4.5
+    parking_speed_mps: float = 2.0
+    t_junction_speed_mps: float = 4.0
+    crossroad_speed_mps: float = 4.5
+    unprotected_left_speed_mps: float = 3.2
     auxiliary_road_speed_mps: float = 4.5
     u_turn_cross_track_gain_per_m: float = 3.0
     ring_cross_track_gain_per_m: float = 3.0
@@ -91,6 +100,19 @@ class ScenePolicyConfig:
     auxiliary_road_max_brake: float = 0.15
     roundabout_throttle_speed_gain_per_mps: float = 0.12
     roundabout_max_throttle: float = 0.40
+    parking_cross_track_gain_per_m: float = 1.0
+    intersection_cross_track_gain_per_m: float = 2.0
+    unprotected_left_cross_track_gain_per_m: float = 2.5
+    intersection_max_lateral_acceleration_mps2: float = 4.0
+    unprotected_left_max_lateral_acceleration_mps2: float = 3.5
+    intersection_curve_max_throttle: float = 0.08
+    intersection_curve_lookahead_m: float = 4.5
+    parking_max_brake: float = 0.25
+    intersection_max_brake: float = 0.40
+    traffic_light_slowdown_m: float = 30.0
+    traffic_light_stop_m: float = 6.0
+    traffic_light_decel_mps2: float = 2.2
+    intersection_hold_brake: float = 0.80
 
 
 class SceneAwareController:
@@ -128,6 +150,11 @@ class SceneAwareController:
         is_roundabout = "环岛" in normalized_scene_name
         is_overtake = "超车" in normalized_scene_name
         is_auxiliary_road = "辅路" in normalized_scene_name
+        is_parking = "驻车" in normalized_scene_name or "泊车" in normalized_scene_name
+        is_t_junction = "丁字路口" in normalized_scene_name
+        is_crossroad = "十字路口" in normalized_scene_name
+        is_unprotected_left = "无保护左转" in normalized_scene_name
+        is_intersection = is_t_junction or is_crossroad or is_unprotected_left
         stop_at_route_end = (
             "连续场景" not in scene_name
             and not is_follow
@@ -174,6 +201,7 @@ class SceneAwareController:
         control_observation = observation
         left_blinker_on = False
         right_blinker_on = False
+        hold_for_traffic_light = False
         if is_overtake:
             self._update_overtake_state(
                 observation,
@@ -239,10 +267,39 @@ class SceneAwareController:
                 observation.timestamp_s
                 <= self.config.lane_change_signal_duration_s
             )
+        elif is_unprotected_left:
+            remaining_m = path_remaining_distance(
+                observation.route,
+                observation.ego.pose.position,
+            )
+            left_blinker_on = remaining_m > 10.0
+
+        if is_intersection:
+            traffic_light = self._nearest_traffic_light(observation)
+            if traffic_light is not None:
+                light, distance_m = traffic_light
+                light_state = (
+                    light.left_state
+                    if is_unprotected_left
+                    else light.straight_state
+                ).upper()
+                if (
+                    distance_m <= self.config.traffic_light_slowdown_m
+                    and light_state in {"RED", "YELLOW"}
+                ):
+                    braking_speed = sqrt(
+                        2.0
+                        * self.config.traffic_light_decel_mps2
+                        * max(0.0, distance_m - self.config.traffic_light_stop_m)
+                    )
+                    target_speed = min(target_speed, braking_speed)
+                    hold_for_traffic_light = (
+                        distance_m <= self.config.traffic_light_stop_m
+                    )
 
         stop_point = (
             observation.target_point
-            if "车辆停止" in scene_name
+            if "车辆停止" in scene_name or is_parking
             else None
         )
         if (
@@ -264,6 +321,14 @@ class SceneAwareController:
             cross_track_gain = self.config.overtake_cross_track_gain_per_m
         elif is_auxiliary_road:
             cross_track_gain = self.config.auxiliary_road_cross_track_gain_per_m
+        elif is_parking:
+            cross_track_gain = self.config.parking_cross_track_gain_per_m
+        elif is_unprotected_left:
+            cross_track_gain = (
+                self.config.unprotected_left_cross_track_gain_per_m
+            )
+        elif is_intersection:
+            cross_track_gain = self.config.intersection_cross_track_gain_per_m
         else:
             cross_track_gain = None
         max_brake = self.config.emergency_max_brake if is_emergency_stop else None
@@ -275,6 +340,10 @@ class SceneAwareController:
             max_brake = self.config.roundabout_max_brake
         elif is_auxiliary_road:
             max_brake = self.config.auxiliary_road_max_brake
+        elif is_parking:
+            max_brake = self.config.parking_max_brake
+        elif is_intersection:
+            max_brake = self.config.intersection_max_brake
         throttle_speed_gain = (
             self.config.ring_throttle_speed_gain_per_mps
             if is_ring_turn
@@ -336,6 +405,14 @@ class SceneAwareController:
             lateral_acceleration_limit = (
                 self.config.auxiliary_road_max_lateral_acceleration_mps2
             )
+        elif is_unprotected_left:
+            lateral_acceleration_limit = (
+                self.config.unprotected_left_max_lateral_acceleration_mps2
+            )
+        elif is_intersection:
+            lateral_acceleration_limit = (
+                self.config.intersection_max_lateral_acceleration_mps2
+            )
         else:
             lateral_acceleration_limit = None
 
@@ -351,6 +428,10 @@ class SceneAwareController:
             )
         elif is_overtake:
             curve_throttle_limit = self.config.overtake_curve_max_throttle
+        elif is_intersection:
+            curve_throttle_limit = (
+                self.config.intersection_curve_max_throttle
+            )
         else:
             curve_throttle_limit = None
 
@@ -362,6 +443,8 @@ class SceneAwareController:
             curve_lookahead = self.config.roundabout_curve_lookahead_m
         elif is_auxiliary_road:
             curve_lookahead = self.config.auxiliary_road_curve_lookahead_m
+        elif is_intersection:
+            curve_lookahead = self.config.intersection_curve_lookahead_m
         else:
             curve_lookahead = None
 
@@ -379,11 +462,36 @@ class SceneAwareController:
             curve_max_throttle=curve_throttle_limit,
             curve_lookahead_m=curve_lookahead,
         )
+        if hold_for_traffic_light:
+            command = replace(
+                command,
+                throttle=0.0,
+                brake=max(command.brake, self.config.intersection_hold_brake),
+            )
         return replace(
             command,
             left_blinker_on=left_blinker_on,
             right_blinker_on=right_blinker_on,
         )
+
+    @staticmethod
+    def _nearest_traffic_light(
+        observation: Observation,
+    ) -> tuple[TrafficLightObservation, float] | None:
+        pose = observation.ego.pose
+        candidates: list[tuple[TrafficLightObservation, float]] = []
+        cos_heading = cos(pose.heading_rad)
+        sin_heading = sin(pose.heading_rad)
+        for light in observation.traffic_lights:
+            dx = light.position.x - pose.x
+            dy = light.position.y - pose.y
+            longitudinal = cos_heading * dx + sin_heading * dy
+            if longitudinal < -2.0:
+                continue
+            candidates.append((light, sqrt(dx * dx + dy * dy)))
+        if not candidates:
+            return None
+        return min(candidates, key=lambda candidate: candidate[1])
 
     def _update_overtake_state(
         self,
@@ -460,10 +568,20 @@ class SceneAwareController:
             return self.config.lane_change_speed_mps
         if "环岛" in normalized:
             return self.config.roundabout_speed_mps
+        if "复杂路况超车" in normalized:
+            return self.config.complex_overtake_speed_mps
         if "超车" in normalized:
             return self.config.overtake_speed_mps
         if "辅路" in normalized:
             return self.config.auxiliary_road_speed_mps
+        if "驻车" in normalized or "泊车" in normalized:
+            return self.config.parking_speed_mps
+        if "丁字路口" in normalized:
+            return self.config.t_junction_speed_mps
+        if "十字路口" in normalized:
+            return self.config.crossroad_speed_mps
+        if "无保护左转" in normalized:
+            return self.config.unprotected_left_speed_mps
         if "车辆直行" in normalized:
             return self.config.straight_speed_mps
         return self.follower.config.max_speed_mps

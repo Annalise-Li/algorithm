@@ -16,6 +16,7 @@ def _message(
     speed=2.0,
     obstacles=(),
     end_point=None,
+    traffic_light_groups=(),
 ):
     return SimpleNamespace(
         trajectory=[SimpleNamespace(x=0.0, y=0.0), SimpleNamespace(x=20.0, y=0.0)],
@@ -31,6 +32,7 @@ def _message(
             gear=SimpleNamespace(name="DRIVE"),
         ),
         obstacles=list(obstacles),
+        traffic_light_groups=list(traffic_light_groups),
         scene_status=SimpleNamespace(
             sub_scene_name="车辆直行",
             used_time=used_time,
@@ -140,6 +142,29 @@ class MetacarAdapterTests(unittest.TestCase):
         observation = adapter.reset()
 
         self.assertAlmostEqual(observation.forward_obstacle_lateral_m, 1.0)
+
+    def test_traffic_light_states_are_exposed(self):
+        light = SimpleNamespace(
+            road_id="road-1",
+            position=SimpleNamespace(x=20.0, y=0.0),
+            straight_state=SimpleNamespace(name="RED"),
+            left_state=SimpleNamespace(name="GREEN"),
+            right_state=SimpleNamespace(name="YELLOW"),
+            straight_remaining_time=8.0,
+            left_remaining_time=12.0,
+            right_remaining_time=2.0,
+        )
+        group = SimpleNamespace(traffic_lights=[light])
+        api = FakeSceneAPI(
+            [_message(traffic_light_groups=[group])]
+        )
+        adapter = MetacarAdapter(api, control_builder=lambda command: command)
+
+        observation = adapter.reset()
+
+        self.assertEqual(len(observation.traffic_lights), 1)
+        self.assertEqual(observation.traffic_lights[0].straight_state, "RED")
+        self.assertEqual(observation.traffic_lights[0].left_state, "GREEN")
 
     def test_scene_end_point_is_mapped_to_target_point(self):
         api = FakeSceneAPI(

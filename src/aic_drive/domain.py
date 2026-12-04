@@ -74,6 +74,43 @@ class EgoState:
 
 
 @dataclass(frozen=True)
+class TrafficLightObservation:
+    road_id: str
+    position: Vec2
+    straight_state: str
+    left_state: str
+    right_state: str
+    straight_remaining_s: float = 0.0
+    left_remaining_s: float = 0.0
+    right_remaining_s: float = 0.0
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "road_id": self.road_id,
+            "position": self.position.to_dict(),
+            "straight_state": self.straight_state,
+            "left_state": self.left_state,
+            "right_state": self.right_state,
+            "straight_remaining_s": self.straight_remaining_s,
+            "left_remaining_s": self.left_remaining_s,
+            "right_remaining_s": self.right_remaining_s,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "TrafficLightObservation":
+        return cls(
+            road_id=str(data.get("road_id", "")),
+            position=Vec2.from_dict(data["position"]),
+            straight_state=str(data.get("straight_state", "UNKNOWN")),
+            left_state=str(data.get("left_state", "UNKNOWN")),
+            right_state=str(data.get("right_state", "UNKNOWN")),
+            straight_remaining_s=float(data.get("straight_remaining_s", 0.0)),
+            left_remaining_s=float(data.get("left_remaining_s", 0.0)),
+            right_remaining_s=float(data.get("right_remaining_s", 0.0)),
+        )
+
+
+@dataclass(frozen=True)
 class Observation:
     timestamp_s: float
     ego: EgoState
@@ -81,6 +118,7 @@ class Observation:
     nearest_obstacle_distance_m: float | None = None
     forward_obstacle_center_distance_m: float | None = None
     forward_obstacle_lateral_m: float | None = None
+    traffic_lights: tuple[TrafficLightObservation, ...] = ()
     target_point: Vec2 | None = None
     metadata: Mapping[str, Any] = field(default_factory=dict)
 
@@ -92,6 +130,9 @@ class Observation:
             "nearest_obstacle_distance_m": self.nearest_obstacle_distance_m,
             "forward_obstacle_center_distance_m": self.forward_obstacle_center_distance_m,
             "forward_obstacle_lateral_m": self.forward_obstacle_lateral_m,
+            "traffic_lights": [
+                light.to_dict() for light in self.traffic_lights
+            ],
             "target_point": (
                 self.target_point.to_dict()
                 if self.target_point is not None
@@ -120,6 +161,10 @@ class Observation:
                 float(data["forward_obstacle_lateral_m"])
                 if data.get("forward_obstacle_lateral_m") is not None
                 else None
+            ),
+            traffic_lights=tuple(
+                TrafficLightObservation.from_dict(light)
+                for light in data.get("traffic_lights", [])
             ),
             target_point=(
                 Vec2.from_dict(data["target_point"])

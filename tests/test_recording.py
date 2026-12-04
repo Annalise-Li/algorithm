@@ -3,11 +3,42 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from aic_drive.domain import ControlCommand, EgoState, Observation, Pose2D, StepResult, Vec2
+from aic_drive.domain import (
+    ControlCommand,
+    EgoState,
+    Observation,
+    Pose2D,
+    StepResult,
+    TrafficLightObservation,
+    Vec2,
+)
 from aic_drive.runtime.recording import RunRecorder, iter_replay
 
 
 class RecordingTests(unittest.TestCase):
+    def test_observation_round_trip_preserves_traffic_lights(self):
+        observation = Observation(
+            timestamp_s=1.0,
+            ego=EgoState(
+                pose=Pose2D(x=0.0, y=0.0, heading_rad=0.0),
+                speed_mps=2.0,
+            ),
+            traffic_lights=(
+                TrafficLightObservation(
+                    road_id="road-1",
+                    position=Vec2(20.0, 0.0),
+                    straight_state="RED",
+                    left_state="GREEN",
+                    right_state="YELLOW",
+                    straight_remaining_s=8.0,
+                ),
+            ),
+        )
+
+        restored = Observation.from_dict(observation.to_dict())
+
+        self.assertEqual(restored, observation)
+
     def test_control_command_round_trip_preserves_lights(self):
         command = ControlCommand(
             throttle=0.2,

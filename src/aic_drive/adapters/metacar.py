@@ -10,6 +10,7 @@ from aic_drive.domain import (
     Observation,
     Pose2D,
     StepResult,
+    TrafficLightObservation,
     Vec2,
 )
 
@@ -99,6 +100,41 @@ def _forward_obstacle_distances(
     nearest_clearance = min(candidate[0] for candidate in candidates)
     forward = min(candidates, key=lambda candidate: candidate[1])
     return nearest_clearance, forward[1], forward[2]
+
+
+def _traffic_lights(sim_car_msg: Any) -> tuple[TrafficLightObservation, ...]:
+    traffic_lights: list[TrafficLightObservation] = []
+    for group in getattr(sim_car_msg, "traffic_light_groups", ()):
+        for light in getattr(group, "traffic_lights", ()):
+            position = getattr(light, "position")
+            traffic_lights.append(
+                TrafficLightObservation(
+                    road_id=str(getattr(light, "road_id", "")),
+                    position=Vec2(
+                        float(position.x),
+                        float(position.y),
+                    ),
+                    straight_state=str(
+                        getattr(light.straight_state, "name", light.straight_state)
+                    ),
+                    left_state=str(
+                        getattr(light.left_state, "name", light.left_state)
+                    ),
+                    right_state=str(
+                        getattr(light.right_state, "name", light.right_state)
+                    ),
+                    straight_remaining_s=float(
+                        getattr(light, "straight_remaining_time", 0.0)
+                    ),
+                    left_remaining_s=float(
+                        getattr(light, "left_remaining_time", 0.0)
+                    ),
+                    right_remaining_s=float(
+                        getattr(light, "right_remaining_time", 0.0)
+                    ),
+                )
+            )
+    return tuple(traffic_lights)
 
 
 class MetacarAdapter:
@@ -241,6 +277,7 @@ class MetacarAdapter:
             nearest_obstacle_distance_m=obstacle_clearance,
             forward_obstacle_center_distance_m=obstacle_center_distance,
             forward_obstacle_lateral_m=obstacle_lateral,
+            traffic_lights=_traffic_lights(sim_car_msg),
             target_point=_target_point(sim_car_msg, self._static_data),
             metadata={
                 "adapter": "metacar",

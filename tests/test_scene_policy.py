@@ -2,7 +2,13 @@ import unittest
 
 from aic_drive.control.pure_pursuit import PurePursuitController
 from aic_drive.control.scene_policy import SceneAwareController
-from aic_drive.domain import EgoState, Observation, Pose2D, Vec2
+from aic_drive.domain import (
+    EgoState,
+    Observation,
+    Pose2D,
+    TrafficLightObservation,
+    Vec2,
+)
 
 
 def observation(
@@ -13,6 +19,7 @@ def observation(
     target=None,
     lateral=None,
     timestamp=0.0,
+    traffic_lights=(),
 ):
     return Observation(
         timestamp_s=timestamp,
@@ -26,6 +33,7 @@ def observation(
         ),
         forward_obstacle_center_distance_m=gap,
         forward_obstacle_lateral_m=lateral,
+        traffic_lights=traffic_lights,
         target_point=target,
         metadata={"scene_name": scene_name},
     )
@@ -107,6 +115,11 @@ class ScenePolicyTests(unittest.TestCase):
         self.assertEqual(controller._scene_speed("环岛驶入、驶出"), 5.2)
         self.assertEqual(controller._scene_speed("左侧车道超车"), 5.5)
         self.assertEqual(controller._scene_speed("辅路驶入、驶出"), 4.5)
+        self.assertEqual(controller._scene_speed("复杂路况超车"), 4.5)
+        self.assertEqual(controller._scene_speed("上下坡驻车"), 2.0)
+        self.assertEqual(controller._scene_speed("丁字路口通行"), 4.0)
+        self.assertEqual(controller._scene_speed("十字路口通行"), 4.5)
+        self.assertEqual(controller._scene_speed("无保护左转"), 3.2)
 
     def test_lane_change_scene_uses_right_signal(self):
         controller = self.make_controller()
@@ -181,6 +194,65 @@ class ScenePolicyTests(unittest.TestCase):
         )
 
         self.assertEqual(command.gear, "D")
+        self.assertGreater(command.throttle, 0.0)
+
+    def test_parking_scene_uses_target_point_and_parks(self):
+        controller = self.make_controller()
+
+        command = controller.step(
+            observation(
+                "上下坡驻车",
+                x=19.95,
+                speed=0.05,
+                target=Vec2(20.0, 0.0),
+            )
+        )
+
+        self.assertEqual(command.gear, "P")
+        self.assertEqual(command.brake, 1.0)
+
+    def test_crossroad_stops_for_red_light(self):
+        controller = self.make_controller()
+        light = TrafficLightObservation(
+            road_id="road-1",
+            position=Vec2(20.0, 0.0),
+            straight_state="RED",
+            left_state="GREEN",
+            right_state="GREEN",
+        )
+
+        command = controller.step(
+            observation(
+                "十字路口通行",
+                x=18.0,
+                speed=2.0,
+                traffic_lights=(light,),
+            )
+        )
+
+        self.assertEqual(command.throttle, 0.0)
+        self.assertGreaterEqual(command.brake, 0.8)
+
+    def test_unprotected_left_uses_green_left_arrow_and_signal(self):
+        controller = self.make_controller()
+        light = TrafficLightObservation(
+            road_id="road-1",
+            position=Vec2(20.0, 0.0),
+            straight_state="RED",
+            left_state="GREEN",
+            right_state="RED",
+        )
+
+        command = controller.step(
+            observation(
+                "无保护左转",
+                x=18.0,
+                speed=2.0,
+                traffic_lights=(light,),
+            )
+        )
+
+        self.assertTrue(command.left_blinker_on)
         self.assertGreater(command.throttle, 0.0)
 
     def test_timed_sweeping_scenes_use_scene_throttle_profile(self):

@@ -33,6 +33,15 @@ next simulator regression:
 13. 左侧车道超车
 14. 辅路驶入、驶出
 
+Scenes 15-19 are implemented on the same branch and require first-run UI
+validation:
+
+15. 复杂路况超车
+16. 上下坡驻车
+17. 丁字路口通行
+18. 十字路口通行
+19. 无保护左转
+
 The entry point supports several scenes in one process:
 
 ```powershell
@@ -68,6 +77,11 @@ Additional development observations:
 | 环岛驶入、驶出 | 80.00 | Three road-edge warnings from left/right steering oscillation |
 | 左侧车道超车 | Retest required | Returned to the blocked lane too early and timed out behind the lead car |
 | 辅路驶入、驶出 | 110.00 | Completed |
+| 复杂路况超车 | Pending UI test | Uses the overtake state machine with a lower-speed profile |
+| 上下坡驻车 | Pending UI test | Uses the authoritative scene endpoint and parks in P |
+| 丁字路口通行 | Pending UI test | Uses straight traffic-light state and intersection braking |
+| 十字路口通行 | Pending UI test | Uses straight traffic-light state and intersection braking |
+| 无保护左转 | Pending UI test | Uses left-turn light state, left signal, and reduced turn speed |
 
 Official scoring is shown in the SmartCar UI. The SDK does not return the score,
 so `total_reward` in the terminal remains an internal placeholder.
@@ -126,6 +140,13 @@ so `total_reward` in the terminal remains an internal placeholder.
   observation to 10 m laterally, and disabled route-end braking while passing.
 - Kept the overtaking lane active until the lead car disappears from the forward
   corridor, preventing an early return into the blocked lane.
+- Added structured traffic-light observations from the MetaCar SDK, including
+  straight, left, and right states plus remaining time.
+- Added intersection policies for T-junctions, crossroads, and unprotected left
+  turns, including trajectory-based stop distance and stop-hold braking.
+- Added a parking policy that treats the scene endpoint as the stopping target
+  and selects park gear only after reaching it at low speed.
+- Added a separate, lower-speed profile for complex-road overtaking.
 
 ## Files to Review Next
 
@@ -173,5 +194,6 @@ Git. They can be analyzed directly from the workspace.
 1. Keep scenes 1-9 protected on `feature/foundation`.
 2. UI-test scenes 10-14 on `feature/scenes-10-19`.
 3. Re-test scenes 12 and 13 in SmartCar after the oscillation and overtake fixes.
-4. Re-run the full regression only after a code audit.
+4. Run first UI tests for scenes 15-19 and collect their route/telemetry records.
+5. Re-run the full regression only after another code audit.
 
