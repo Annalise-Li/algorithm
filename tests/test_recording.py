@@ -33,6 +33,7 @@ class RecordingTests(unittest.TestCase):
                     straight_remaining_s=8.0,
                 ),
             ),
+            stop_sign_lines=(Vec2(15.0, 0.0),),
         )
 
         restored = Observation.from_dict(observation.to_dict())

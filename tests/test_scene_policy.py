@@ -20,6 +20,8 @@ def observation(
     lateral=None,
     timestamp=0.0,
     traffic_lights=(),
+    route=None,
+    stop_sign_lines=(),
 ):
     return Observation(
         timestamp_s=timestamp,
@@ -27,13 +29,18 @@ def observation(
             pose=Pose2D(x=x, y=0.0, heading_rad=0.0),
             speed_mps=speed,
         ),
-        route=(Vec2(0.0, 0.0), Vec2(50.0, 0.0)),
+        route=(
+            (Vec2(0.0, 0.0), Vec2(50.0, 0.0))
+            if route is None
+            else route
+        ),
         nearest_obstacle_distance_m=(
             None if gap is None else max(0.0, gap - 3.0)
         ),
         forward_obstacle_center_distance_m=gap,
         forward_obstacle_lateral_m=lateral,
         traffic_lights=traffic_lights,
+        stop_sign_lines=stop_sign_lines,
         target_point=target,
         metadata={"scene_name": scene_name},
     )
@@ -254,6 +261,60 @@ class ScenePolicyTests(unittest.TestCase):
 
         self.assertTrue(command.left_blinker_on)
         self.assertGreater(command.throttle, 0.0)
+
+    def test_t_junction_uses_upcoming_turn_light_state(self):
+        controller = self.make_controller()
+        light = TrafficLightObservation(
+            road_id="road-1",
+            position=Vec2(20.0, 0.0),
+            straight_state="GREEN",
+            left_state="RED",
+            right_state="GREEN",
+        )
+
+        command = controller.step(
+            observation(
+                "丁字路口通行",
+                x=18.0,
+                speed=2.0,
+                traffic_lights=(light,),
+                route=(
+                    Vec2(0.0, 0.0),
+                    Vec2(20.0, 0.0),
+                    Vec2(25.0, 5.0),
+                ),
+            )
+        )
+
+        self.assertEqual(command.throttle, 0.0)
+        self.assertGreaterEqual(command.brake, 0.8)
+        self.assertTrue(command.left_blinker_on)
+
+    def test_stop_sign_holds_once_then_releases(self):
+        controller = self.make_controller()
+        stop_line = (Vec2(20.0, 0.0),)
+        held = controller.step(
+            observation(
+                "丁字路口通行",
+                x=19.0,
+                speed=0.05,
+                stop_sign_lines=stop_line,
+                timestamp=0.0,
+            )
+        )
+        released = controller.step(
+            observation(
+                "丁字路口通行",
+                x=19.0,
+                speed=0.05,
+                stop_sign_lines=stop_line,
+                timestamp=1.1,
+            )
+        )
+
+        self.assertEqual(held.throttle, 0.0)
+        self.assertGreaterEqual(held.brake, 0.8)
+        self.assertGreater(released.throttle, 0.0)
 
     def test_timed_sweeping_scenes_use_scene_throttle_profile(self):
         controller = self.make_controller()

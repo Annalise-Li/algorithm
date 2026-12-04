@@ -144,6 +144,8 @@ so `total_reward` in the terminal remains an internal placeholder.
   straight, left, and right states plus remaining time.
 - Added intersection policies for T-junctions, crossroads, and unprotected left
   turns, including trajectory-based stop distance and stop-hold braking.
+- Added STOP-sign line extraction with a one-second full stop followed by
+  automatic release, so non-signal T-junctions cannot deadlock indefinitely.
 - Added a parking policy that treats the scene endpoint as the stopping target
   and selects park gear only after reaching it at low speed.
 - Added a separate, lower-speed profile for complex-road overtaking.

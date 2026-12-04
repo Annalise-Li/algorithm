@@ -4,14 +4,19 @@ from dataclasses import dataclass, replace
 from math import cos, sin, sqrt
 
 from aic_drive.control.geometry import (
+    bearing_to_target,
+    normalize_angle,
     offset_polyline,
     path_remaining_distance,
+    point_at_lookahead,
+    project_point_to_polyline,
 )
 from aic_drive.control.pure_pursuit import PurePursuitController
 from aic_drive.domain import (
     ControlCommand,
     Observation,
     TrafficLightObservation,
+    Vec2,
 )
 
 SUPPORTED_BASIC_SCENES = (
@@ -113,6 +118,10 @@ class ScenePolicyConfig:
     traffic_light_stop_m: float = 6.0
     traffic_light_decel_mps2: float = 2.2
     intersection_hold_brake: float = 0.80
+    stop_sign_slowdown_m: float = 12.0
+    stop_sign_stop_m: float = 2.0
+    stop_sign_decel_mps2: float = 1.8
+    stop_sign_hold_s: float = 1.0
 
 
 class SceneAwareController:
@@ -129,6 +138,9 @@ class SceneAwareController:
         self._overtake_active = False
         self._overtake_started_s = 0.0
         self._overtake_return_started_s: float | None = None
+        self._active_stop_sign: Vec2 | None = None
+        self._stop_sign_hold_started_s: float | None = None
+        self._handled_stop_signs: set[Vec2] = set()
 
     def reset(self, observation: Observation) -> None:
         self.follower.reset(observation)
@@ -136,6 +148,9 @@ class SceneAwareController:
         self._overtake_active = False
         self._overtake_started_s = 0.0
         self._overtake_return_started_s = None
+        self._active_stop_sign = None
+        self._stop_sign_hold_started_s = None
+        self._handled_stop_signs.clear()
 
     def step(self, observation: Observation) -> ControlCommand:
         scene_name = str(observation.metadata.get("scene_name", self._scene_name))
@@ -201,7 +216,7 @@ class SceneAwareController:
         control_observation = observation
         left_blinker_on = False
         right_blinker_on = False
-        hold_for_traffic_light = False
+        hold_for_intersection = False
         if is_overtake:
             self._update_overtake_state(
                 observation,
@@ -267,21 +282,21 @@ class SceneAwareController:
                 observation.timestamp_s
                 <= self.config.lane_change_signal_duration_s
             )
-        elif is_unprotected_left:
-            remaining_m = path_remaining_distance(
-                observation.route,
-                observation.ego.pose.position,
-            )
-            left_blinker_on = remaining_m > 10.0
-
         if is_intersection:
+            turn_direction = self._required_turn_direction(
+                observation,
+                force_left=is_unprotected_left,
+            )
+            if is_unprotected_left or turn_direction == "left":
+                left_blinker_on = True
+            elif turn_direction == "right":
+                right_blinker_on = True
             traffic_light = self._nearest_traffic_light(observation)
             if traffic_light is not None:
                 light, distance_m = traffic_light
-                light_state = (
-                    light.left_state
-                    if is_unprotected_left
-                    else light.straight_state
+                light_state = getattr(
+                    light,
+                    f"{turn_direction}_state",
                 ).upper()
                 if (
                     distance_m <= self.config.traffic_light_slowdown_m
@@ -293,9 +308,53 @@ class SceneAwareController:
                         * max(0.0, distance_m - self.config.traffic_light_stop_m)
                     )
                     target_speed = min(target_speed, braking_speed)
-                    hold_for_traffic_light = (
+                    hold_for_intersection = (
                         distance_m <= self.config.traffic_light_stop_m
                     )
+            stop_sign_line = self._nearest_stop_sign_line(observation)
+            if stop_sign_line is not None:
+                stop_dx = stop_sign_line.x - observation.ego.pose.x
+                stop_dy = stop_sign_line.y - observation.ego.pose.y
+                stop_distance = sqrt(stop_dx * stop_dx + stop_dy * stop_dy)
+                if stop_distance <= self.config.stop_sign_slowdown_m:
+                    target_speed = min(
+                        target_speed,
+                        sqrt(
+                            2.0
+                            * self.config.stop_sign_decel_mps2
+                            * max(
+                                0.0,
+                                stop_distance
+                                - self.config.stop_sign_stop_m,
+                            )
+                        ),
+                    )
+                if (
+                    stop_distance <= self.config.stop_sign_stop_m
+                    and observation.ego.speed_mps <= 0.15
+                ):
+                    if self._active_stop_sign != stop_sign_line:
+                        self._active_stop_sign = stop_sign_line
+                        self._stop_sign_hold_started_s = (
+                            observation.timestamp_s
+                        )
+                    hold_elapsed = (
+                        observation.timestamp_s
+                        - (
+                            self._stop_sign_hold_started_s
+                            if self._stop_sign_hold_started_s is not None
+                            else observation.timestamp_s
+                        )
+                    )
+                    if hold_elapsed >= self.config.stop_sign_hold_s:
+                        self._handled_stop_signs.add(stop_sign_line)
+                        self._active_stop_sign = None
+                        self._stop_sign_hold_started_s = None
+                        if not hold_for_intersection:
+                            target_speed = self._scene_speed(scene_name)
+                    else:
+                        target_speed = 0.0
+                        hold_for_intersection = True
 
         stop_point = (
             observation.target_point
@@ -462,7 +521,7 @@ class SceneAwareController:
             curve_max_throttle=curve_throttle_limit,
             curve_lookahead_m=curve_lookahead,
         )
-        if hold_for_traffic_light:
+        if hold_for_intersection:
             command = replace(
                 command,
                 throttle=0.0,
@@ -486,12 +545,69 @@ class SceneAwareController:
             dx = light.position.x - pose.x
             dy = light.position.y - pose.y
             longitudinal = cos_heading * dx + sin_heading * dy
-            if longitudinal < -2.0:
+            lateral = -sin_heading * dx + cos_heading * dy
+            if longitudinal < -2.0 or abs(lateral) > 12.0:
                 continue
             candidates.append((light, sqrt(dx * dx + dy * dy)))
         if not candidates:
             return None
         return min(candidates, key=lambda candidate: candidate[1])
+
+    def _nearest_stop_sign_line(
+        self,
+        observation: Observation,
+    ) -> Vec2 | None:
+        pose = observation.ego.pose
+        candidates: list[tuple[Vec2, float]] = []
+        cos_heading = cos(pose.heading_rad)
+        sin_heading = sin(pose.heading_rad)
+        for point in observation.stop_sign_lines:
+            if point in self._handled_stop_signs:
+                continue
+            dx = point.x - pose.x
+            dy = point.y - pose.y
+            longitudinal = cos_heading * dx + sin_heading * dy
+            lateral = -sin_heading * dx + cos_heading * dy
+            if longitudinal < -2.0 or abs(lateral) > 6.0:
+                continue
+            candidates.append((point, sqrt(dx * dx + dy * dy)))
+        if not candidates:
+            return None
+        return min(candidates, key=lambda candidate: candidate[1])[0]
+
+    def _required_turn_direction(
+        self,
+        observation: Observation,
+        *,
+        force_left: bool,
+    ) -> str:
+        if force_left:
+            return "left"
+        projection = project_point_to_polyline(
+            observation.ego.pose.position,
+            observation.route,
+            start_index=max(0, self.follower._route_progress_index - 3),
+            end_index=min(
+                len(observation.route) - 1,
+                self.follower._route_progress_index + 30,
+            ),
+        )
+        target = point_at_lookahead(
+            observation.route,
+            observation.ego.pose.position,
+            10.0,
+            projection=projection,
+        )
+        if target is None:
+            return "straight"
+        heading_error = normalize_angle(
+            bearing_to_target(observation.ego.pose, target)
+        )
+        if heading_error > 0.35:
+            return "left"
+        if heading_error < -0.35:
+            return "right"
+        return "straight"
 
     def _update_overtake_state(
         self,

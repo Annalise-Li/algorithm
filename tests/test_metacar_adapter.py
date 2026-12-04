@@ -43,8 +43,9 @@ def _message(
 
 
 class FakeSceneAPI:
-    def __init__(self, messages):
+    def __init__(self, messages, roads=()):
         self._messages = messages
+        self._roads = list(roads)
         self.connect_calls = 0
         self.controls = []
 
@@ -53,7 +54,8 @@ class FakeSceneAPI:
 
     def get_scene_static_data(self):
         return SimpleNamespace(
-            route=[SimpleNamespace(x=0.0, y=0.0), SimpleNamespace(x=30.0, y=0.0)]
+            route=[SimpleNamespace(x=0.0, y=0.0), SimpleNamespace(x=30.0, y=0.0)],
+            roads=self._roads,
         )
 
     def main_loop(self):
@@ -165,6 +167,20 @@ class MetacarAdapterTests(unittest.TestCase):
         self.assertEqual(len(observation.traffic_lights), 1)
         self.assertEqual(observation.traffic_lights[0].straight_state, "RED")
         self.assertEqual(observation.traffic_lights[0].left_state, "GREEN")
+
+    def test_stop_sign_stop_lines_are_exposed(self):
+        road = SimpleNamespace(
+            traffic_sign_type=SimpleNamespace(name="STOP_SIGN"),
+            stop_line=[SimpleNamespace(x=12.0, y=3.0)],
+        )
+        api = FakeSceneAPI([_message()], roads=[road])
+        adapter = MetacarAdapter(api, control_builder=lambda command: command)
+
+        observation = adapter.reset()
+
+        self.assertEqual(len(observation.stop_sign_lines), 1)
+        self.assertAlmostEqual(observation.stop_sign_lines[0].x, 12.0)
+        self.assertAlmostEqual(observation.stop_sign_lines[0].y, 3.0)
 
     def test_scene_end_point_is_mapped_to_target_point(self):
         api = FakeSceneAPI(

@@ -119,6 +119,7 @@ class Observation:
     forward_obstacle_center_distance_m: float | None = None
     forward_obstacle_lateral_m: float | None = None
     traffic_lights: tuple[TrafficLightObservation, ...] = ()
+    stop_sign_lines: tuple[Vec2, ...] = ()
     target_point: Vec2 | None = None
     metadata: Mapping[str, Any] = field(default_factory=dict)
 
@@ -132,6 +133,9 @@ class Observation:
             "forward_obstacle_lateral_m": self.forward_obstacle_lateral_m,
             "traffic_lights": [
                 light.to_dict() for light in self.traffic_lights
+            ],
+            "stop_sign_lines": [
+                point.to_dict() for point in self.stop_sign_lines
             ],
             "target_point": (
                 self.target_point.to_dict()
@@ -165,6 +169,10 @@ class Observation:
             traffic_lights=tuple(
                 TrafficLightObservation.from_dict(light)
                 for light in data.get("traffic_lights", [])
+            ),
+            stop_sign_lines=tuple(
+                Vec2.from_dict(point)
+                for point in data.get("stop_sign_lines", [])
             ),
             target_point=(
                 Vec2.from_dict(data["target_point"])

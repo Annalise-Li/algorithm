@@ -137,6 +137,18 @@ def _traffic_lights(sim_car_msg: Any) -> tuple[TrafficLightObservation, ...]:
     return tuple(traffic_lights)
 
 
+def _stop_sign_lines(static_data: Any) -> tuple[Vec2, ...]:
+    stop_lines: list[Vec2] = []
+    for road in getattr(static_data, "roads", ()):
+        sign_type = getattr(road, "traffic_sign_type", None)
+        sign_name = str(getattr(sign_type, "name", sign_type))
+        if sign_name not in {"STOP_SIGN", "2"}:
+            continue
+        for point in getattr(road, "stop_line", ()):
+            stop_lines.append(Vec2(float(point.x), float(point.y)))
+    return tuple(stop_lines)
+
+
 class MetacarAdapter:
     """Adapt a single-vehicle MetaCar SceneAPI session to SimulatorAdapter."""
 
@@ -166,6 +178,7 @@ class MetacarAdapter:
         self._connected = False
         self._done = False
         self._closed = False
+        self._stop_sign_lines_cache: tuple[Vec2, ...] = ()
 
     def reset(self) -> Observation:
         if self._closed:
@@ -176,6 +189,7 @@ class MetacarAdapter:
         self._api.connect()
         self._connected = True
         self._static_data = self._api.get_scene_static_data()
+        self._stop_sign_lines_cache = _stop_sign_lines(self._static_data)
         self._stream = iter(self._api.main_loop())
         self._done = False
 
@@ -278,6 +292,7 @@ class MetacarAdapter:
             forward_obstacle_center_distance_m=obstacle_center_distance,
             forward_obstacle_lateral_m=obstacle_lateral,
             traffic_lights=_traffic_lights(sim_car_msg),
+            stop_sign_lines=self._stop_sign_lines_cache,
             target_point=_target_point(sim_car_msg, self._static_data),
             metadata={
                 "adapter": "metacar",
