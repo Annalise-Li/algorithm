@@ -6,6 +6,7 @@ from aic_drive.control.geometry import (
     path_remaining_distance,
     point_at_lookahead,
     project_point_to_polyline,
+    signed_cross_track_distance,
     world_to_local,
 )
 from aic_drive.domain import Pose2D, Vec2
@@ -41,6 +42,17 @@ class GeometryTests(unittest.TestCase):
         path = (Vec2(0.0, 0.0), Vec2(10.0, 0.0), Vec2(10.0, 10.0))
         remaining = path_remaining_distance(path, Vec2(7.0, 0.0))
         self.assertAlmostEqual(remaining, 13.0)
+
+    def test_signed_cross_track_distance_uses_path_direction(self):
+        path = (Vec2(0.0, 0.0), Vec2(10.0, 0.0))
+        self.assertAlmostEqual(
+            signed_cross_track_distance(path, Vec2(5.0, 1.5)),
+            1.5,
+        )
+        self.assertAlmostEqual(
+            signed_cross_track_distance(path, Vec2(5.0, -1.5)),
+            -1.5,
+        )
 
 
 if __name__ == "__main__":

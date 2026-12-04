@@ -15,6 +15,7 @@ def _message(
     heading_degrees=0.0,
     speed=2.0,
     obstacles=(),
+    end_point=None,
 ):
     return SimpleNamespace(
         trajectory=[SimpleNamespace(x=0.0, y=0.0), SimpleNamespace(x=20.0, y=0.0)],
@@ -34,6 +35,7 @@ def _message(
             sub_scene_name="车辆直行",
             used_time=used_time,
             time_limit=120.0,
+            end_point=end_point,
         ),
     )
 
@@ -124,6 +126,25 @@ class MetacarAdapterTests(unittest.TestCase):
         observation = adapter.reset()
 
         self.assertAlmostEqual(observation.ego.pose.heading_rad, -radians(90.0))
+
+    def test_scene_end_point_is_mapped_to_target_point(self):
+        api = FakeSceneAPI(
+            [
+                _message(
+                    end_point=SimpleNamespace(
+                        x=2.0,
+                        y=3.0,
+                        z=0.0,
+                    )
+                )
+            ]
+        )
+        adapter = MetacarAdapter(api, control_builder=lambda command: command)
+
+        observation = adapter.reset()
+
+        self.assertEqual(observation.target_point.x, 2.0)
+        self.assertEqual(observation.target_point.y, 3.0)
 
     @unittest.skipUnless(find_spec("metacar"), "MetaCar SDK is not installed")
     def test_internal_left_steering_is_inverted_for_official_control(self):

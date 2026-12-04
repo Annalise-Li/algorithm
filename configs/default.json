@@ -5,17 +5,22 @@
     "lookahead_min_m": 2.5,
     "lookahead_max_m": 8.0,
     "lookahead_speed_gain_s": 0.7,
+    "curve_lookahead_m": 2.5,
+    "curve_curvature_threshold": 0.02,
+    "curve_max_throttle": 0.006,
+    "cross_track_gain_per_m": 0.3,
     "max_speed_mps": 8.33,
-    "base_throttle": 0.05,
-    "throttle_speed_gain_per_mps": 0.03,
-    "max_throttle": 0.3,
-    "brake_speed_gain_per_mps": 0.12,
-    "max_brake": 0.45,
-    "route_end_decel_mps2": 2.5,
+    "base_throttle": 0.0,
+    "throttle_speed_gain_per_mps": 0.02,
+    "max_throttle": 0.08,
+    "brake_speed_gain_per_mps": 0.08,
+    "max_brake": 0.12,
+    "route_end_decel_mps2": 0.5,
     "route_end_tolerance_m": 0.15,
     "route_end_stop_speed_mps": 0.08,
     "max_lateral_acceleration_mps2": 2.0,
-    "curvature_lookahead_m": 15.0
+    "curvature_lookahead_m": 15.0,
+    "acceleration_guard_mps2": 3.5
   },
   "safety": {
     "max_speed_mps": 8.33,
@@ -23,11 +28,12 @@
     "max_steering_rate_per_s": 4.0,
     "obstacle_stop_distance_m": 0.5,
     "obstacle_slow_distance_m": 5.0,
+    "obstacle_slow_brake": 0.08,
     "overspeed_margin_mps": 0.3
   },
   "runtime": {
     "dt_s": 0.1,
-    "max_steps": 2000
+    "max_steps": 5000
   }
 }
 

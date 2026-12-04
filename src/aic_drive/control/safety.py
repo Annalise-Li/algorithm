@@ -16,6 +16,7 @@ class SafetyConfig:
     max_steering_rate_per_s: float = 4.0
     obstacle_stop_distance_m: float = 0.5
     obstacle_slow_distance_m: float = 5.0
+    obstacle_slow_brake: float = 0.08
     overspeed_margin_mps: float = 0.3
 
 
@@ -58,7 +59,9 @@ class SafetySupervisor:
             reasons.append("acceleration_limit")
 
         obstacle_distance = observation.nearest_obstacle_distance_m
-        if obstacle_distance is not None:
+        scene_name = str(observation.metadata.get("scene_name", ""))
+        scene_controls_gap = "车辆跟随" in scene_name or "紧急停止" in scene_name
+        if obstacle_distance is not None and not scene_controls_gap:
             if obstacle_distance <= self.config.obstacle_stop_distance_m:
                 brake = 1.0
                 throttle = 0.0
@@ -78,7 +81,7 @@ class SafetySupervisor:
                     self.config.max_speed_mps,
                 )
                 if speed > allowed_speed:
-                    brake = max(brake, 0.7)
+                    brake = max(brake, self.config.obstacle_slow_brake)
                     throttle = 0.0
                     reasons.append("obstacle_slowdown")
 

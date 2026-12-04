@@ -132,6 +132,28 @@ def path_remaining_distance(path: tuple[Vec2, ...], origin: Vec2) -> float:
     return remaining
 
 
+def signed_cross_track_distance(
+    path: tuple[Vec2, ...],
+    origin: Vec2,
+) -> float | None:
+    projection = project_point_to_polyline(origin, path)
+    if projection is None:
+        return None
+    if len(path) < 2:
+        return distance(origin, projection.point)
+
+    start = path[projection.segment_index]
+    end = path[projection.segment_index + 1]
+    segment_length = distance(start, end)
+    if segment_length <= 1e-9:
+        return 0.0
+    cross = (
+        (end.x - start.x) * (origin.y - start.y)
+        - (end.y - start.y) * (origin.x - start.x)
+    )
+    return cross / segment_length
+
+
 def max_curvature_ahead(
     path: tuple[Vec2, ...],
     origin: Vec2,

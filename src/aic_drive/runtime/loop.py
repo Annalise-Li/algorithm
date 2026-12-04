@@ -46,6 +46,7 @@ def run_episode(
     max_speed_mps = 0.0
     max_abs_acceleration_mps2 = 0.0
     safety_event_counts: dict[str, int] = {}
+    previous_observation_timestamp_s = observation.timestamp_s
     steps = 0
     last_result: StepResult | None = None
     done = False
@@ -66,7 +67,10 @@ def run_episode(
             command = raw_command
             reasons: tuple[str, ...] = ()
         else:
-            decision = safety.apply(raw_command, observation, dt_s)
+            actual_dt_s = observation.timestamp_s - previous_observation_timestamp_s
+            if actual_dt_s <= 0.0:
+                actual_dt_s = dt_s
+            decision = safety.apply(raw_command, observation, actual_dt_s)
             command = decision.command
             reasons = decision.reasons
 
@@ -89,6 +93,7 @@ def run_episode(
                 safety_reasons=reasons,
                 result=last_result,
             )
+        previous_observation_timestamp_s = observation.timestamp_s
         observation = last_result.observation
         if last_result.done:
             done = True

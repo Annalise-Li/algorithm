@@ -4,7 +4,7 @@ from aic_drive.control.safety import SafetyConfig, SafetySupervisor
 from aic_drive.domain import ControlCommand, EgoState, Observation, Pose2D
 
 
-def observation(speed=0.0, obstacle=None, acceleration=0.0):
+def observation(speed=0.0, obstacle=None, acceleration=0.0, scene_name=""):
     return Observation(
         timestamp_s=0.0,
         ego=EgoState(
@@ -13,6 +13,7 @@ def observation(speed=0.0, obstacle=None, acceleration=0.0):
             acceleration_mps2=acceleration,
         ),
         nearest_obstacle_distance_m=obstacle,
+        metadata={"scene_name": scene_name},
     )
 
 
@@ -38,6 +39,21 @@ class SafetyTests(unittest.TestCase):
         self.assertEqual(decision.command.brake, 1.0)
         self.assertIn("obstacle_stop_distance", decision.reasons)
 
+    def test_scene_gap_control_bypasses_generic_obstacle_braking(self):
+        supervisor = SafetySupervisor(SafetyConfig(obstacle_stop_distance_m=3.0))
+        decision = supervisor.apply(
+            ControlCommand(brake=0.05),
+            observation(
+                speed=1.0,
+                obstacle=2.0,
+                scene_name="车辆紧急停止",
+            ),
+            dt_s=0.1,
+        )
+        self.assertEqual(decision.command.brake, 0.05)
+        self.assertFalse(decision.command.emergency_stop)
+        self.assertNotIn("obstacle_stop_distance", decision.reasons)
+
     def test_overspeed_forces_braking(self):
         supervisor = SafetySupervisor(SafetyConfig(max_speed_mps=5.0))
         decision = supervisor.apply(
@@ -47,6 +63,22 @@ class SafetyTests(unittest.TestCase):
         )
         self.assertEqual(decision.command.brake, 1.0)
         self.assertIn("overspeed", decision.reasons)
+
+    def test_obstacle_slowdown_uses_bounded_brake(self):
+        supervisor = SafetySupervisor(
+            SafetyConfig(
+                obstacle_stop_distance_m=3.0,
+                obstacle_slow_distance_m=8.0,
+                obstacle_slow_brake=0.08,
+            )
+        )
+        decision = supervisor.apply(
+            ControlCommand(),
+            observation(speed=6.0, obstacle=4.0),
+            dt_s=0.1,
+        )
+        self.assertEqual(decision.command.brake, 0.08)
+        self.assertIn("obstacle_slowdown", decision.reasons)
 
     def test_excessive_acceleration_is_reported_without_braking(self):
         supervisor = SafetySupervisor(SafetyConfig(max_acceleration_mps2=5.0))

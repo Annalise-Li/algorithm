@@ -49,6 +49,21 @@ def _route_points(sim_car_msg: Any, static_data: Any) -> tuple[Vec2, ...]:
     return tuple(Vec2(float(point.x), float(point.y)) for point in points)
 
 
+def _target_point(sim_car_msg: Any, static_data: Any) -> Vec2 | None:
+    scene_status = sim_car_msg.scene_status
+    candidates = [getattr(scene_status, "end_point", None)]
+    scene_name = str(scene_status.sub_scene_name)
+    for sub_scene in getattr(static_data, "sub_scenes", ()):
+        if str(getattr(sub_scene, "name", "")) == scene_name:
+            candidates.append(getattr(sub_scene, "end_point", None))
+            break
+
+    for point in candidates:
+        if point is not None:
+            return Vec2(float(point.x), float(point.y))
+    return None
+
+
 def _forward_obstacle_distances(sim_car_msg: Any) -> tuple[float | None, float | None]:
     pose = sim_car_msg.pose_gnss
     heading = -radians(float(pose.ori_z))
@@ -215,6 +230,7 @@ class MetacarAdapter:
             route=_route_points(sim_car_msg, self._static_data),
             nearest_obstacle_distance_m=obstacle_clearance,
             forward_obstacle_center_distance_m=obstacle_center_distance,
+            target_point=_target_point(sim_car_msg, self._static_data),
             metadata={
                 "adapter": "metacar",
                 "scene_name": str(scene_status.sub_scene_name),

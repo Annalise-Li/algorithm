@@ -12,7 +12,7 @@ from aic_drive.control.safety import SafetyConfig
 @dataclass(frozen=True)
 class RuntimeConfig:
     dt_s: float = 0.1
-    max_steps: int = 2000
+    max_steps: int = 5000
 
 
 @dataclass(frozen=True)
