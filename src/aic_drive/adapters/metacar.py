@@ -76,6 +76,8 @@ def _forward_obstacle_distances(
     cos_heading = cos(heading)
     sin_heading = sin(heading)
     ego_length = float(getattr(sim_car_msg.main_vehicle, "length", 0.0))
+    scene_name = str(sim_car_msg.scene_status.sub_scene_name)
+    forward_corridor = 10.0 if "超车" in scene_name else 2.5
     candidates: list[tuple[float, float, float]] = []
 
     for obstacle in getattr(sim_car_msg, "obstacles", ()):
@@ -85,7 +87,7 @@ def _forward_obstacle_distances(
         lateral = -sin_heading * dx + cos_heading * dy
 
         # Ignore objects behind or outside a conservative driving corridor.
-        if longitudinal <= 0.0 or abs(lateral) > 2.5:
+        if longitudinal <= 0.0 or abs(lateral) > forward_corridor:
             continue
 
         obstacle_length = float(getattr(obstacle, "length", 0.0))

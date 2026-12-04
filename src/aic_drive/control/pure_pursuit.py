@@ -8,6 +8,7 @@ from aic_drive.control.geometry import (
     normalize_angle,
     path_remaining_distance,
     point_at_lookahead,
+    project_point_to_polyline,
     signed_cross_track_distance,
 )
 from aic_drive.domain import ControlCommand, Observation, Vec2
@@ -46,9 +47,11 @@ class PurePursuitController:
     def __init__(self, config: PurePursuitConfig | None = None) -> None:
         self.config = config or PurePursuitConfig()
         self._route = ()
+        self._route_progress_index = 0
 
     def reset(self, observation: Observation) -> None:
         self._route = observation.route
+        self._route_progress_index = 0
 
     def step(
         self,
@@ -71,6 +74,17 @@ class PurePursuitController:
             return ControlCommand(brake=1.0, gear="D")
 
         speed = max(0.0, observation.ego.speed_mps)
+        pose = observation.ego.pose
+        projection = project_point_to_polyline(
+            pose.position,
+            route,
+            start_index=max(0, self._route_progress_index - 3),
+            end_index=min(len(route) - 1, self._route_progress_index + 80),
+        )
+        if projection is None:
+            return ControlCommand(brake=1.0, gear="D")
+        self._route_progress_index = projection.segment_index
+
         lookahead = _clamp(
             self.config.lookahead_min_m
             + self.config.lookahead_speed_gain_s * speed,
@@ -79,12 +93,13 @@ class PurePursuitController:
         )
         curvature = max_curvature_ahead(
             route,
-            observation.ego.pose.position,
+            pose.position,
             (
                 self.config.curvature_lookahead_m
                 if curvature_lookahead_m is None
                 else curvature_lookahead_m
             ),
+            projection=projection,
         )
         if curvature >= self.config.curve_curvature_threshold:
             lookahead = min(
@@ -97,13 +112,13 @@ class PurePursuitController:
             )
         target = point_at_lookahead(
             route,
-            observation.ego.pose.position,
+            pose.position,
             lookahead,
+            projection=projection,
         )
         if target is None:
             return ControlCommand(brake=1.0, gear="D")
 
-        pose = observation.ego.pose
         dx = target.x - pose.x
         dy = target.y - pose.y
         cos_heading = cos(pose.heading_rad)
@@ -120,7 +135,11 @@ class PurePursuitController:
             -1.0,
             1.0,
         )
-        cross_track = signed_cross_track_distance(route, pose.position)
+        cross_track = signed_cross_track_distance(
+            route,
+            pose.position,
+            projection=projection,
+        )
         if cross_track is not None:
             cross_track_gain = (
                 self.config.cross_track_gain_per_m
@@ -160,7 +179,11 @@ class PurePursuitController:
             )
             stop_target_passed = stop_longitudinal < 0.0
         elif stop_at_route_end:
-            remaining = path_remaining_distance(route, observation.ego.pose.position)
+            remaining = path_remaining_distance(
+                route,
+                pose.position,
+                projection=projection,
+            )
             stop_distance = remaining
 
         if stop_distance is not None:

@@ -43,6 +43,26 @@ class GeometryTests(unittest.TestCase):
         self.assertAlmostEqual(projection.point.x, 7.0)
         self.assertAlmostEqual(projection.distance_m, 2.0)
 
+    def test_projection_can_be_limited_to_current_route_window(self):
+        path = (
+            Vec2(0.0, 0.0),
+            Vec2(10.0, 0.0),
+            Vec2(10.0, 10.0),
+            Vec2(0.0, 10.0),
+            Vec2(0.0, 0.5),
+        )
+
+        global_projection = project_point_to_polyline(Vec2(0.0, 0.5), path)
+        bounded_projection = project_point_to_polyline(
+            Vec2(0.0, 0.5),
+            path,
+            start_index=0,
+            end_index=0,
+        )
+
+        self.assertEqual(global_projection.segment_index, 3)
+        self.assertEqual(bounded_projection.segment_index, 0)
+
     def test_lookahead_across_segment_boundary(self):
         path = (Vec2(0.0, 0.0), Vec2(10.0, 0.0), Vec2(10.0, 10.0))
         target = point_at_lookahead(path, Vec2(8.0, 0.0), 4.0)

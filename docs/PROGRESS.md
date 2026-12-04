@@ -64,10 +64,10 @@ Additional development observations:
 | Scene | Latest result | Notes |
 |---|---|---|
 | 限速行驶 | 100.00 | Completed in 19.57 s with no overspeed penalty |
-| 车辆变道 | Retest required | Old generic obstacle guard stopped in front of an adjacent-lane cone |
-| 环岛驶入、驶出 | Pending UI test | Scene package is present locally |
-| 左侧车道超车 | Retest required | Old generic obstacle guard followed the lead car until timeout |
-| 辅路驶入、驶出 | Pending download and UI test | Scene is available from page 2 of the client |
+| 车辆变道 | 110.00 | Completed after bypassing the adjacent-lane cone stop |
+| 环岛驶入、驶出 | 80.00 | Three road-edge warnings from left/right steering oscillation |
+| 左侧车道超车 | Retest required | Returned to the blocked lane too early and timed out behind the lead car |
+| 辅路驶入、驶出 | 110.00 | Completed |
 
 Official scoring is shown in the SmartCar UI. The SDK does not return the score,
 so `total_reward` in the terminal remains an internal placeholder.
@@ -117,6 +117,15 @@ so `total_reward` in the terminal remains an internal placeholder.
   signals both transitions.
 - Added dedicated speed, lateral-acceleration, brake, and lookahead settings
   for the speed-limit, roundabout, and auxiliary-road scenes.
+- Added a monotonic route-progress projection window so a roundabout cannot
+  jump between nearby, non-consecutive route segments.
+- Removed roundabout cross-track steering feedback, increased its cruise speed,
+  and retained smooth pure-pursuit steering. Replay simulation showed zero
+  steering direction reversals and approximately 0.93 m maximum path deviation.
+- Triggered left overtaking from 30 m behind the lead car, expanded overtaking
+  observation to 10 m laterally, and disabled route-end braking while passing.
+- Kept the overtaking lane active until the lead car disappears from the forward
+  corridor, preventing an early return into the blocked lane.
 
 ## Files to Review Next
 
@@ -163,6 +172,6 @@ Git. They can be analyzed directly from the workspace.
 
 1. Keep scenes 1-9 protected on `feature/foundation`.
 2. UI-test scenes 10-14 on `feature/scenes-10-19`.
-3. Download scene 14 from the client if it is not installed yet.
+3. Re-test scenes 12 and 13 in SmartCar after the oscillation and overtake fixes.
 4. Re-run the full regression only after a code audit.
 

@@ -68,7 +68,13 @@ def project_point_to_segment(
     )
 
 
-def project_point_to_polyline(point: Vec2, path: tuple[Vec2, ...]) -> Projection | None:
+def project_point_to_polyline(
+    point: Vec2,
+    path: tuple[Vec2, ...],
+    *,
+    start_index: int = 0,
+    end_index: int | None = None,
+) -> Projection | None:
     if not path:
         return None
     if len(path) == 1:
@@ -79,8 +85,18 @@ def project_point_to_polyline(point: Vec2, path: tuple[Vec2, ...]) -> Projection
             distance_m=distance(point, path[0]),
         )
 
+    last_segment_index = len(path) - 2
+    first_segment_index = max(0, min(start_index, last_segment_index))
+    final_segment_index = (
+        last_segment_index
+        if end_index is None
+        else max(first_segment_index, min(end_index, last_segment_index))
+    )
+
     best: Projection | None = None
-    for index, (start, end) in enumerate(zip(path, path[1:])):
+    for index in range(first_segment_index, final_segment_index + 1):
+        start = path[index]
+        end = path[index + 1]
         candidate = project_point_to_segment(point, start, end, index)
         if best is None or candidate.distance_m < best.distance_m:
             best = candidate
@@ -91,8 +107,11 @@ def point_at_lookahead(
     path: tuple[Vec2, ...],
     origin: Vec2,
     lookahead_m: float,
+    *,
+    projection: Projection | None = None,
 ) -> Vec2 | None:
-    projection = project_point_to_polyline(origin, path)
+    if projection is None:
+        projection = project_point_to_polyline(origin, path)
     if projection is None:
         return None
     if len(path) == 1 or lookahead_m <= 0.0:
@@ -116,8 +135,14 @@ def point_at_lookahead(
     return path[-1]
 
 
-def path_remaining_distance(path: tuple[Vec2, ...], origin: Vec2) -> float:
-    projection = project_point_to_polyline(origin, path)
+def path_remaining_distance(
+    path: tuple[Vec2, ...],
+    origin: Vec2,
+    *,
+    projection: Projection | None = None,
+) -> float:
+    if projection is None:
+        projection = project_point_to_polyline(origin, path)
     if projection is None:
         return 0.0
     if len(path) < 2:
@@ -135,8 +160,11 @@ def path_remaining_distance(path: tuple[Vec2, ...], origin: Vec2) -> float:
 def signed_cross_track_distance(
     path: tuple[Vec2, ...],
     origin: Vec2,
+    *,
+    projection: Projection | None = None,
 ) -> float | None:
-    projection = project_point_to_polyline(origin, path)
+    if projection is None:
+        projection = project_point_to_polyline(origin, path)
     if projection is None:
         return None
     if len(path) < 2:
@@ -189,8 +217,11 @@ def max_curvature_ahead(
     path: tuple[Vec2, ...],
     origin: Vec2,
     horizon_m: float,
+    *,
+    projection: Projection | None = None,
 ) -> float:
-    projection = project_point_to_polyline(origin, path)
+    if projection is None:
+        projection = project_point_to_polyline(origin, path)
     if projection is None or len(path) < 3:
         return 0.0
 

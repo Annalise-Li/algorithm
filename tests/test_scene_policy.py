@@ -104,7 +104,7 @@ class ScenePolicyTests(unittest.TestCase):
         self.assertEqual(controller._scene_speed("匝道行驶"), 8.0)
         self.assertEqual(controller._scene_speed("限速行驶"), 5.0)
         self.assertEqual(controller._scene_speed("车辆变道"), 5.5)
-        self.assertEqual(controller._scene_speed("环岛驶入、驶出"), 4.5)
+        self.assertEqual(controller._scene_speed("环岛驶入、驶出"), 5.2)
         self.assertEqual(controller._scene_speed("左侧车道超车"), 5.5)
         self.assertEqual(controller._scene_speed("辅路驶入、驶出"), 4.5)
 
@@ -139,6 +139,49 @@ class ScenePolicyTests(unittest.TestCase):
         self.assertTrue(first.left_blinker_on)
         self.assertTrue(second.left_blinker_on)
         self.assertGreater(second.steering, 0.0)
+
+    def test_overtake_holds_left_lane_until_lead_clear(self):
+        controller = self.make_controller()
+        controller.step(
+            observation(
+                "左侧车道超车",
+                gap=10.0,
+                lateral=0.2,
+                timestamp=3.1,
+            )
+        )
+        still_blocked = controller.step(
+            observation(
+                "左侧车道超车",
+                gap=8.0,
+                lateral=3.8,
+                timestamp=9.0,
+            )
+        )
+        self.assertIsNone(controller._overtake_return_started_s)
+        clear = controller.step(
+            observation(
+                "左侧车道超车",
+                gap=None,
+                lateral=None,
+                timestamp=10.0,
+            )
+        )
+
+        self.assertFalse(still_blocked.left_blinker_on)
+        self.assertFalse(still_blocked.right_blinker_on)
+        self.assertIsNotNone(controller._overtake_return_started_s)
+        self.assertTrue(clear.right_blinker_on)
+
+    def test_overtake_scene_does_not_brake_for_route_end(self):
+        controller = self.make_controller()
+
+        command = controller.step(
+            observation("左侧车道超车", x=49.95, speed=2.0)
+        )
+
+        self.assertEqual(command.gear, "D")
+        self.assertGreater(command.throttle, 0.0)
 
     def test_timed_sweeping_scenes_use_scene_throttle_profile(self):
         controller = self.make_controller()

@@ -44,7 +44,7 @@ class ScenePolicyConfig:
     ramp_speed_mps: float = 8.0
     speed_limit_scene_speed_mps: float = 5.0
     lane_change_speed_mps: float = 5.5
-    roundabout_speed_mps: float = 4.5
+    roundabout_speed_mps: float = 5.2
     overtake_speed_mps: float = 5.5
     auxiliary_road_speed_mps: float = 4.5
     u_turn_cross_track_gain_per_m: float = 3.0
@@ -65,27 +65,32 @@ class ScenePolicyConfig:
     ring_max_brake: float = 0.20
     ramp_max_brake: float = 0.20
     lane_change_cross_track_gain_per_m: float = 2.0
-    roundabout_cross_track_gain_per_m: float = 3.0
+    roundabout_cross_track_gain_per_m: float = 0.0
     overtake_cross_track_gain_per_m: float = 0.3
     auxiliary_road_cross_track_gain_per_m: float = 2.0
-    roundabout_max_lateral_acceleration_mps2: float = 4.0
+    roundabout_max_lateral_acceleration_mps2: float = 10.0
     auxiliary_road_max_lateral_acceleration_mps2: float = 3.0
-    roundabout_curve_max_throttle: float = 0.08
+    roundabout_curve_max_throttle: float = 0.20
     auxiliary_road_curve_max_throttle: float = 0.08
     lane_change_signal_duration_s: float = 6.0
-    overtake_trigger_gap_m: float = 14.0
+    overtake_trigger_gap_m: float = 30.0
     overtake_lateral_tolerance_m: float = 1.5
     overtake_lane_offset_m: float = 4.0
     overtake_offset_rate_mps: float = 1.0
-    overtake_hold_s: float = 8.0
+    overtake_min_hold_s: float = 5.0
     overtake_return_s: float = 2.0
     overtake_merge_zone_m: float = 15.0
-    roundabout_curve_lookahead_m: float = 4.0
+    overtake_throttle_speed_gain_per_mps: float = 0.08
+    overtake_max_throttle: float = 0.20
+    overtake_curve_max_throttle: float = 0.15
+    roundabout_curve_lookahead_m: float = 5.0
     auxiliary_road_curve_lookahead_m: float = 4.0
     roundabout_curvature_lookahead_m: float = 12.0
     auxiliary_road_curvature_lookahead_m: float = 10.0
     roundabout_max_brake: float = 0.15
     auxiliary_road_max_brake: float = 0.15
+    roundabout_throttle_speed_gain_per_mps: float = 0.12
+    roundabout_max_throttle: float = 0.40
 
 
 class SceneAwareController:
@@ -101,12 +106,14 @@ class SceneAwareController:
         self._scene_name = ""
         self._overtake_active = False
         self._overtake_started_s = 0.0
+        self._overtake_return_started_s: float | None = None
 
     def reset(self, observation: Observation) -> None:
         self.follower.reset(observation)
         self._scene_name = str(observation.metadata.get("scene_name", ""))
         self._overtake_active = False
         self._overtake_started_s = 0.0
+        self._overtake_return_started_s = None
 
     def step(self, observation: Observation) -> ControlCommand:
         scene_name = str(observation.metadata.get("scene_name", self._scene_name))
@@ -127,6 +134,7 @@ class SceneAwareController:
             and not is_emergency_stop
             and not is_ring_turn
             and not is_ramp
+            and not is_overtake
         )
 
         if is_follow and gap is not None:
@@ -176,6 +184,22 @@ class SceneAwareController:
                     0.0,
                     observation.timestamp_s - self._overtake_started_s,
                 )
+                lateral = observation.forward_obstacle_lateral_m
+                if (
+                    self._overtake_return_started_s is None
+                    and elapsed_s >= self.config.overtake_min_hold_s
+                    and gap is None
+                ):
+                    self._overtake_return_started_s = observation.timestamp_s
+                return_elapsed_s = (
+                    None
+                    if self._overtake_return_started_s is None
+                    else max(
+                        0.0,
+                        observation.timestamp_s
+                        - self._overtake_return_started_s,
+                    )
+                )
                 remaining_m = path_remaining_distance(
                     observation.route,
                     observation.ego.pose.position,
@@ -183,20 +207,29 @@ class SceneAwareController:
                 lateral_offset = self._overtake_offset(
                     elapsed_s,
                     remaining_m,
+                    return_elapsed_s,
                 )
                 if lateral_offset > 1e-6:
                     control_observation = replace(
                         observation,
                         route=offset_polyline(observation.route, lateral_offset),
                     )
-                returning = elapsed_s > self.config.overtake_hold_s
-                left_blinker_on = not returning
+                returning = return_elapsed_s is not None
+                left_blinker_on = not returning and elapsed_s < 4.0
                 right_blinker_on = returning and lateral_offset > 0.05
                 target_speed = min(
                     target_speed,
                     self.config.overtake_speed_mps,
                 )
-                if gap is not None and gap <= 5.0:
+                if (
+                    gap is not None
+                    and gap <= 5.0
+                    and (
+                        lateral is None
+                        or abs(lateral)
+                        <= self.config.overtake_lateral_tolerance_m
+                    )
+                ):
                     target_speed = min(
                         target_speed,
                         max(0.0, gap - 3.0) * 1.5,
@@ -248,13 +281,33 @@ class SceneAwareController:
             else (
                 self.config.ramp_throttle_speed_gain_per_mps
                 if is_ramp
-                else None
+                else (
+                    self.config.overtake_throttle_speed_gain_per_mps
+                    if is_overtake
+                    else (
+                        self.config.roundabout_throttle_speed_gain_per_mps
+                        if is_roundabout
+                        else None
+                    )
+                )
             )
         )
         max_throttle = (
             self.config.ring_max_throttle
             if is_ring_turn
-            else self.config.ramp_max_throttle if is_ramp else None
+            else (
+                self.config.ramp_max_throttle
+                if is_ramp
+                else (
+                    self.config.overtake_max_throttle
+                    if is_overtake
+                    else (
+                        self.config.roundabout_max_throttle
+                        if is_roundabout
+                        else None
+                    )
+                )
+            )
         )
         if is_ramp:
             curvature_lookahead = self.config.ramp_curvature_lookahead_m
@@ -296,6 +349,8 @@ class SceneAwareController:
             curve_throttle_limit = (
                 self.config.auxiliary_road_curve_max_throttle
             )
+        elif is_overtake:
+            curve_throttle_limit = self.config.overtake_curve_max_throttle
         else:
             curve_throttle_limit = None
 
@@ -353,16 +408,23 @@ class SceneAwareController:
             self._overtake_active = True
             self._overtake_started_s = observation.timestamp_s
 
-    def _overtake_offset(self, elapsed_s: float, remaining_m: float) -> float:
+    def _overtake_offset(
+        self,
+        elapsed_s: float,
+        remaining_m: float,
+        return_elapsed_s: float | None,
+    ) -> float:
         lane_offset = self.config.overtake_lane_offset_m
         offset = min(
             lane_offset,
             elapsed_s * self.config.overtake_offset_rate_mps,
         )
-        if elapsed_s > self.config.overtake_hold_s:
+        if return_elapsed_s is not None:
             return_offset = (
-                elapsed_s - self.config.overtake_hold_s
-            ) * lane_offset / max(self.config.overtake_return_s, 1e-6)
+                return_elapsed_s
+                * lane_offset
+                / max(self.config.overtake_return_s, 1e-6)
+            )
             offset = max(0.0, lane_offset - return_offset)
         if remaining_m < self.config.overtake_merge_zone_m:
             merge_fraction = _clamp(
