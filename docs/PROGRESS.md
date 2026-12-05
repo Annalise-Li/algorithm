@@ -99,7 +99,7 @@ Additional development observations:
 | 复杂路况超车 | 210.00 | Full score; collision and road-edge penalties removed |
 | 上下坡驻车 | 210.00 | Full score; reached target and remained in P |
 | 丁字路口通行 | 210.00 | Full score; maximum measured acceleration 4.68 m/s^2 |
-| 十字路口通行 | 200.00 | One acceleration warning remained during two low-speed launch bursts |
+| 十字路口通行 | 210.00 | Full score; maximum measured acceleration 3.99 m/s^2 |
 | 无保护左转 | 210.00 | Full score; existing unprotected-left policy retained |
 | 有行人右转 | Pending UI test | Yields to pedestrians near the route and obeys the right-turn signal |
 | 垂直车道泊车 | Retest required | Stopped 5.675 m short; PARKING_SLOT was treated as a collision obstacle |
