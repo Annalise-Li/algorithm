@@ -134,8 +134,11 @@ class ScenePolicyConfig:
     slope_parking_stop_compensation_m: float = 0.4
     intersection_max_brake: float = 0.40
     traffic_light_slowdown_m: float = 30.0
-    traffic_light_stop_m: float = 6.0
-    traffic_light_decel_mps2: float = 2.2
+    traffic_light_stop_m: float = 0.8
+    traffic_light_decel_mps2: float = 1.0
+    traffic_light_green_margin_s: float = 0.0
+    traffic_light_launch_max_throttle: float = 0.02
+    traffic_light_launch_release_speed_mps: float = 0.8
     intersection_hold_brake: float = 0.08
     stop_sign_slowdown_m: float = 12.0
     stop_sign_stop_m: float = 2.0
@@ -162,6 +165,7 @@ class SceneAwareController:
         self._overtake_extra_lane_started_s: float | None = None
         self._overtake_clear_started_s: float | None = None
         self._corner_steering_throttle_active = False
+        self._traffic_light_launch_throttle_active = False
         self._active_stop_sign: Vec2 | None = None
         self._stop_sign_hold_started_s: float | None = None
         self._handled_stop_signs: set[Vec2] = set()
@@ -176,6 +180,7 @@ class SceneAwareController:
         self._overtake_extra_lane_started_s = None
         self._overtake_clear_started_s = None
         self._corner_steering_throttle_active = False
+        self._traffic_light_launch_throttle_active = False
         self._active_stop_sign = None
         self._stop_sign_hold_started_s = None
         self._handled_stop_signs.clear()
@@ -259,6 +264,7 @@ class SceneAwareController:
         right_blinker_on = False
         returning = False
         hold_for_intersection = False
+        traffic_light_hold = False
         if is_overtake:
             self._update_overtake_state(
                 observation,
@@ -367,9 +373,32 @@ class SceneAwareController:
                     light,
                     f"{turn_direction}_state",
                 ).upper()
+                remaining_s = getattr(
+                    light,
+                    f"{turn_direction}_remaining_s",
+                    0.0,
+                )
+                time_to_stop_line = distance_m / max(
+                    observation.ego.speed_mps,
+                    0.5,
+                )
+                green_will_end = (
+                    light_state == "GREEN"
+                    and remaining_s > 0.0
+                    and distance_m
+                    <= self.config.traffic_light_slowdown_m
+                    and (
+                        time_to_stop_line
+                        + self.config.traffic_light_green_margin_s
+                        >= remaining_s
+                    )
+                )
                 if (
                     distance_m <= self.config.traffic_light_slowdown_m
-                    and light_state in {"RED", "YELLOW"}
+                    and (
+                        light_state in {"RED", "YELLOW"}
+                        or green_will_end
+                    )
                 ):
                     braking_speed = sqrt(
                         2.0
@@ -377,8 +406,11 @@ class SceneAwareController:
                         * max(0.0, distance_m - self.config.traffic_light_stop_m)
                     )
                     target_speed = min(target_speed, braking_speed)
-                    hold_for_intersection = (
+                    traffic_light_hold = (
                         distance_m <= self.config.traffic_light_stop_m
+                    )
+                    hold_for_intersection = (
+                        hold_for_intersection or traffic_light_hold
                     )
             stop_sign_line = self._nearest_stop_sign_line(observation)
             if stop_sign_line is not None:
@@ -656,6 +688,22 @@ class SceneAwareController:
                     corner_throttle_limit,
                 ),
             )
+        if traffic_light_hold and observation.ego.speed_mps <= 0.15:
+            self._traffic_light_launch_throttle_active = True
+        elif (
+            self._traffic_light_launch_throttle_active
+            and observation.ego.speed_mps
+            >= self.config.traffic_light_launch_release_speed_mps
+        ):
+            self._traffic_light_launch_throttle_active = False
+        if self._traffic_light_launch_throttle_active:
+            command = replace(
+                command,
+                throttle=min(
+                    command.throttle,
+                    self.config.traffic_light_launch_max_throttle,
+                ),
+            )
         if hold_for_intersection:
             if observation.ego.speed_mps <= 0.15:
                 command = replace(
@@ -685,13 +733,14 @@ class SceneAwareController:
         cos_heading = cos(pose.heading_rad)
         sin_heading = sin(pose.heading_rad)
         for light in observation.traffic_lights:
-            dx = light.position.x - pose.x
-            dy = light.position.y - pose.y
+            reference = light.stop_line or light.position
+            dx = reference.x - pose.x
+            dy = reference.y - pose.y
             longitudinal = cos_heading * dx + sin_heading * dy
             lateral = -sin_heading * dx + cos_heading * dy
             if longitudinal < -2.0 or abs(lateral) > 12.0:
                 continue
-            candidates.append((light, sqrt(dx * dx + dy * dy)))
+            candidates.append((light, max(0.0, longitudinal)))
         if not candidates:
             return None
         return min(candidates, key=lambda candidate: candidate[1])

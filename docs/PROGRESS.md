@@ -99,8 +99,8 @@ Additional development observations:
 | 复杂路况超车 | 158.72 | One collision during the second lane change and one road-edge penalty during return |
 | 上下坡驻车 | 194.41 | Acceleration and parking-position penalties; vehicle rolled backward after completion |
 | 丁字路口通行 | 180.00 | Turn overshoot caused acceleration and road-edge penalties |
-| 十字路口通行 | Pending UI test | Uses straight traffic-light state and intersection braking |
-| 无保护左转 | Pending UI test | Uses left-turn light state, left signal, and reduced turn speed |
+| 十字路口通行 | 177.96 | Crossed on red after green expired and accelerated too quickly on resume |
+| 无保护左转 | 210.00 | Full score; existing unprotected-left policy retained |
 | 有行人右转 | Pending UI test | Yields to pedestrians near the route and obeys the right-turn signal |
 | 垂直车道泊车 | Pending UI test | Reuses the shared parking route and stop profile |
 | 平行车道泊车 | Pending UI test | Reuses the shared parking route and stop profile |
@@ -203,6 +203,12 @@ so `total_reward` in the terminal remains an internal placeholder.
   rose to 2.5 m/s at full steering.
 - Reduce the T-junction cross-track gain from 3.0 to 1.0; the failed run had a
   1.78 m lateral error, enough for the old gain alone to saturate steering.
+- Use the stop-line distance and green remaining time to begin braking before a
+  signal changes, rather than reacting only after it turns red.
+- Use a 1.0 m/s^2 green-light braking profile without an artificial safety
+  margin that causes the vehicle to stop when it could still clear the signal.
+- Cap throttle after a signal hold to 0.02 until the vehicle reaches 0.8 m/s,
+  preventing the observed green-light launch acceleration spike.
 - Added a separate, lower-speed profile for complex-road overtaking.
 - Added structured obstacle observations, including kind, pose, dimensions,
   velocity, and extra SDK information.

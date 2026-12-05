@@ -358,15 +358,15 @@
       "base_score": 200,
       "max_score": 210,
       "split": "train",
-      "status": "pending_ui",
-      "latest_score": null,
+      "status": "partial_score_observed",
+      "latest_score": 177.96,
       "confirmed_full_score_runs": 0,
       "training_ready": false,
       "required_capabilities": ["traffic_light", "junction_negotiation"],
       "risk_tags": ["red_light", "collision", "stop_position", "road_edge"],
-      "run_ids": [],
-      "static_scene_snapshots": [],
-      "notes": ""
+      "run_ids": ["20261205T080057Z-27620"],
+      "static_scene_snapshots": ["records/20261205T080057Z-27620/scene_static.json"],
+      "notes": "Green light expired before the stop line; the vehicle crossed on red and later accelerated too quickly when resuming."
     },
     {
       "number": 19,
@@ -376,15 +376,15 @@
       "base_score": 200,
       "max_score": 210,
       "split": "train",
-      "status": "pending_ui",
-      "latest_score": null,
+      "status": "full_score_observed",
+      "latest_score": 210.0,
       "confirmed_full_score_runs": 0,
       "training_ready": false,
       "required_capabilities": ["traffic_light", "unprotected_turn", "gap_acceptance"],
       "risk_tags": ["collision", "red_light", "road_edge", "deadlock"],
-      "run_ids": [],
-      "static_scene_snapshots": [],
-      "notes": ""
+      "run_ids": ["20261205T080223Z-27620"],
+      "static_scene_snapshots": ["records/20261205T080223Z-27620/scene_static.json"],
+      "notes": "Full 210-point UI score. The verified command path is frozen from further scene-18 changes."
     },
     {
       "number": 20,
@@ -532,6 +532,98 @@
     }
   ],
   "experiment_runs": [
+    {
+      "run_id": "20261205T080223Z-27620",
+      "scene_id": "s19_unprotected_left",
+      "purpose": "confirmation",
+      "status": "completed",
+      "started_at_utc": "2026-12-05T08:02:23Z",
+      "git_branch": "feature/scenes-20-27",
+      "git_commit": "1a9dd45",
+      "config_hash": "9E05CA94000BA442D94F4496E0FB9332D294145529B3640E0CADD02072193282",
+      "sdk_version": "0.4.0",
+      "command": "$env:PYTHONPATH='src'; .\\.venv\\Scripts\\python.exe -m aic_drive --adapter metacar --sessions 1",
+      "score": 210.0,
+      "success": true,
+      "penalties": [],
+      "metrics": {
+        "duration_s": 28.4775,
+        "max_speed_mps": 3.109,
+        "max_abs_acceleration_mps2": 17.51970216506318,
+        "minimum_obstacle_distance_m": null,
+        "final_stop_error_m": null,
+        "collision_count": 0,
+        "red_light_violation_count": 0,
+        "road_edge_penalty_count": 0,
+        "timeout": false
+      },
+      "artifacts": {
+        "run_dir": "records/20261205T080223Z-27620/",
+        "scene_static_path": "records/20261205T080223Z-27620/scene_static.json",
+        "score_screenshot_path": "records/20261205T080223Z-27620/score.png",
+        "video_path": "",
+        "notes_path": "records/20261205T080223Z-27620/notes.md"
+      },
+      "changes": [],
+      "notes": "Full 210-point run with the existing unprotected-left policy."
+    },
+    {
+      "run_id": "20261205T080057Z-27620",
+      "scene_id": "s18_crossroad",
+      "purpose": "tuning",
+      "status": "failed",
+      "started_at_utc": "2026-12-05T08:00:57Z",
+      "git_branch": "feature/scenes-20-27",
+      "git_commit": "1a9dd45",
+      "config_hash": "9E05CA94000BA442D94F4496E0FB9332D294145529B3640E0CADD02072193282",
+      "sdk_version": "0.4.0",
+      "command": "$env:PYTHONPATH='src'; .\\.venv\\Scripts\\python.exe -m aic_drive --adapter metacar --sessions 1",
+      "score": 177.96,
+      "success": false,
+      "penalties": [
+        "red_light_violation: 1",
+        "acceleration_limit: 1 UI warning"
+      ],
+      "metrics": {
+        "duration_s": 28.5535069,
+        "max_speed_mps": 4.41,
+        "max_abs_acceleration_mps2": 14.63957545231189,
+        "minimum_obstacle_distance_m": null,
+        "final_stop_error_m": null,
+        "collision_count": 0,
+        "red_light_violation_count": 1,
+        "road_edge_penalty_count": 0,
+        "timeout": false
+      },
+      "artifacts": {
+        "run_dir": "records/20261205T080057Z-27620/",
+        "scene_static_path": "records/20261205T080057Z-27620/scene_static.json",
+        "score_screenshot_path": "records/20261205T080057Z-27620/score.png",
+        "video_path": "",
+        "notes_path": "records/20261205T080057Z-27620/notes.md"
+      },
+      "changes": [
+        {
+          "parameter": "traffic_light_stop_distance",
+          "old_value": "light position distance",
+          "new_value": "stop-line longitudinal distance",
+          "reason": "Use the actual line the vehicle must not cross."
+        },
+        {
+          "parameter": "traffic_light_green_prediction",
+          "old_value": "wait for red state",
+          "new_value": "stop when remaining green time is less than time-to-line",
+          "reason": "Prevent entering the intersection just as green expires."
+        },
+        {
+          "parameter": "traffic_light_launch_max_throttle",
+          "old_value": null,
+          "new_value": 0.02,
+          "reason": "Prevent the measured acceleration spike when resuming from P."
+        }
+      ],
+      "notes": "At 16.03 s the stop line was 1.21 m away, speed was 2.41 m/s, and green remained only 0.24 s. The vehicle crossed to y=-20.27 before stopping. On green resume, speed rose from 0.38 to 1.00 m/s with 9-12 m/s^2 acceleration."
+    },
     {
       "run_id": "20261205T075612Z-27620",
       "scene_id": "s17_t_junction",

@@ -491,13 +491,38 @@ class ScenePolicyTests(unittest.TestCase):
             observation(
                 "十字路口通行",
                 x=18.0,
-                speed=2.0,
+                speed=3.0,
                 traffic_lights=(light,),
             )
         )
 
         self.assertEqual(command.throttle, 0.0)
-        self.assertAlmostEqual(command.brake, 0.08)
+        self.assertGreater(command.brake, 0.0)
+        self.assertLessEqual(command.brake, 0.4)
+
+    def test_crossroad_predicts_green_ending_before_stop_line(self):
+        controller = self.make_controller()
+        light = TrafficLightObservation(
+            road_id="road-1",
+            position=Vec2(20.0, 0.0),
+            straight_state="GREEN",
+            left_state="RED",
+            right_state="RED",
+            straight_remaining_s=0.5,
+            stop_line=Vec2(20.0, 0.0),
+        )
+
+        command = controller.step(
+            observation(
+                "十字路口通行",
+                x=18.0,
+                speed=3.0,
+                traffic_lights=(light,),
+            )
+        )
+
+        self.assertGreater(command.brake, 0.0)
+        self.assertLess(command.throttle, 0.1)
 
     def test_crossroad_holds_with_park_once_stopped(self):
         controller = self.make_controller()
@@ -512,7 +537,7 @@ class ScenePolicyTests(unittest.TestCase):
         command = controller.step(
             observation(
                 "十字路口通行",
-                x=18.0,
+                x=19.3,
                 speed=0.05,
                 traffic_lights=(light,),
             )
@@ -556,7 +581,7 @@ class ScenePolicyTests(unittest.TestCase):
         command = controller.step(
             observation(
                 "丁字路口通行",
-                x=18.0,
+                x=19.0,
                 speed=2.0,
                 traffic_lights=(light,),
                 route=(
@@ -568,8 +593,53 @@ class ScenePolicyTests(unittest.TestCase):
         )
 
         self.assertEqual(command.throttle, 0.0)
-        self.assertAlmostEqual(command.brake, 0.08)
+        self.assertGreater(command.brake, 0.0)
+        self.assertLessEqual(command.brake, 0.4)
         self.assertTrue(command.left_blinker_on)
+
+    def test_crossroad_launches_gently_after_light_hold(self):
+        follower = FixedCommandFollower(
+            ControlCommand(throttle=0.4, steering=0.0)
+        )
+        controller = SceneAwareController(follower)
+        red = TrafficLightObservation(
+            road_id="road-1",
+            position=Vec2(20.0, 0.0),
+            straight_state="RED",
+            left_state="RED",
+            right_state="RED",
+            straight_remaining_s=2.0,
+            stop_line=Vec2(20.0, 0.0),
+        )
+        green = TrafficLightObservation(
+            road_id="road-1",
+            position=Vec2(20.0, 0.0),
+            straight_state="GREEN",
+            left_state="RED",
+            right_state="RED",
+            straight_remaining_s=10.0,
+            stop_line=Vec2(20.0, 0.0),
+        )
+        controller.reset(observation("十字路口通行"))
+        held = controller.step(
+            observation(
+                "十字路口通行",
+                x=19.3,
+                speed=0.05,
+                traffic_lights=(red,),
+            )
+        )
+        launched = controller.step(
+            observation(
+                "十字路口通行",
+                x=19.3,
+                speed=0.05,
+                traffic_lights=(green,),
+            )
+        )
+
+        self.assertEqual(held.gear, "P")
+        self.assertAlmostEqual(launched.throttle, 0.02)
 
     def test_stop_sign_holds_once_then_releases(self):
         controller = self.make_controller()
