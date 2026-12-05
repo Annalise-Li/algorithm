@@ -151,6 +151,10 @@ so `total_reward` in the terminal remains an internal placeholder.
 - Kept the overtaking lane active until the lead car disappears from the forward
   route remains, preventing an early return when the lead merely leaves the
   forward sensing corridor during a lane change.
+- Require both a clear forward corridor and the final 15 m before merging back;
+  stay in the overtaking lane if the lead vehicle is still alongside.
+- Increased the overtake throttle gain so the pass can complete before the
+  route-end merge zone.
 - Added structured traffic-light observations from the MetaCar SDK, including
   straight, left, and right states plus remaining time.
 - Added intersection policies for T-junctions, crossroads, and unprotected left

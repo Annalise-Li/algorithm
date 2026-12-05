@@ -267,7 +267,7 @@ class ScenePolicyTests(unittest.TestCase):
             )
         )
         self.assertIsNone(controller._overtake_return_started_s)
-        near_route_end = controller.step(
+        still_blocked_near_route_end = controller.step(
             observation(
                 "左侧车道超车",
                 gap=8.0,
@@ -276,13 +276,24 @@ class ScenePolicyTests(unittest.TestCase):
                 timestamp=11.0,
             )
         )
+        self.assertIsNone(controller._overtake_return_started_s)
+        clear_near_route_end = controller.step(
+            observation(
+                "左侧车道超车",
+                gap=None,
+                lateral=None,
+                x=40.0,
+                timestamp=12.0,
+            )
+        )
 
         self.assertFalse(still_blocked.left_blinker_on)
         self.assertFalse(still_blocked.right_blinker_on)
         self.assertFalse(hidden_by_lane_change.left_blinker_on)
         self.assertFalse(hidden_by_lane_change.right_blinker_on)
+        self.assertFalse(still_blocked_near_route_end.right_blinker_on)
         self.assertIsNotNone(controller._overtake_return_started_s)
-        self.assertTrue(near_route_end.right_blinker_on)
+        self.assertTrue(clear_near_route_end.right_blinker_on)
 
     def test_overtake_scene_does_not_brake_for_route_end(self):
         controller = self.make_controller()
@@ -293,6 +304,25 @@ class ScenePolicyTests(unittest.TestCase):
 
         self.assertEqual(command.gear, "D")
         self.assertGreater(command.throttle, 0.0)
+
+    def test_overtake_holds_lane_at_route_end_until_return_is_clear(self):
+        controller = self.make_controller()
+
+        blocked = controller._overtake_offset(
+            elapsed_s=10.0,
+            remaining_m=5.0,
+            return_elapsed_s=None,
+            lane_offset=4.0,
+        )
+        returning = controller._overtake_offset(
+            elapsed_s=10.0,
+            remaining_m=5.0,
+            return_elapsed_s=0.0,
+            lane_offset=4.0,
+        )
+
+        self.assertAlmostEqual(blocked, 4.0)
+        self.assertLess(returning, 4.0)
 
     def test_parking_scene_uses_target_point_and_parks(self):
         controller = self.make_controller()

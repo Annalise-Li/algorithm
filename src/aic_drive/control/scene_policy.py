@@ -94,7 +94,7 @@ class ScenePolicyConfig:
     overtake_min_hold_s: float = 5.0
     overtake_return_s: float = 2.0
     overtake_merge_zone_m: float = 15.0
-    overtake_throttle_speed_gain_per_mps: float = 0.08
+    overtake_throttle_speed_gain_per_mps: float = 0.14
     overtake_max_throttle: float = 0.20
     overtake_curve_max_throttle: float = 0.15
     complex_overtake_extra_lane_offset_m: float = 10.0
@@ -251,6 +251,7 @@ class SceneAwareController:
                 if (
                     self._overtake_return_started_s is None
                     and elapsed_s >= self.config.overtake_min_hold_s
+                    and gap is None
                     and remaining_m <= self.config.overtake_merge_zone_m
                 ):
                     self._overtake_return_started_s = observation.timestamp_s
@@ -731,7 +732,10 @@ class SceneAwareController:
                 / max(self.config.overtake_return_s, 1e-6)
             )
             offset = max(0.0, lane_offset - return_offset)
-        if remaining_m < self.config.overtake_merge_zone_m:
+        if (
+            return_elapsed_s is not None
+            and remaining_m < self.config.overtake_merge_zone_m
+        ):
             merge_fraction = _clamp(
                 (remaining_m - 2.0)
                 / max(self.config.overtake_merge_zone_m - 2.0, 1e-6),
