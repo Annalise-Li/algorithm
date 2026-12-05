@@ -84,6 +84,23 @@ class SafetyTests(unittest.TestCase):
         self.assertEqual(decision.command.brake, 0.0)
         self.assertNotIn("obstacle_stop_distance", decision.reasons)
 
+    def test_parking_scene_uses_planned_path_clearance(self):
+        supervisor = SafetySupervisor(
+            SafetyConfig(obstacle_stop_distance_m=3.0)
+        )
+        decision = supervisor.apply(
+            ControlCommand(throttle=0.02),
+            observation(
+                speed=0.5,
+                obstacle=2.0,
+                scene_name="平行车道泊车",
+            ),
+            dt_s=0.1,
+        )
+        self.assertEqual(decision.command.throttle, 0.02)
+        self.assertFalse(decision.command.emergency_stop)
+        self.assertNotIn("obstacle_stop_distance", decision.reasons)
+
     def test_safety_preserves_vehicle_lights(self):
         supervisor = SafetySupervisor()
 

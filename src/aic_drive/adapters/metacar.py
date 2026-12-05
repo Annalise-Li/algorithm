@@ -8,6 +8,7 @@ from aic_drive.domain import (
     ControlCommand,
     EgoState,
     Observation,
+    ObstacleObservation,
     Pose2D,
     StepResult,
     TrafficLightObservation,
@@ -19,6 +20,34 @@ _GEAR_ATTRIBUTES = {
     "D": "DRIVE",
     "R": "REVERSE",
     "P": "PARKING",
+}
+
+_OBSTACLE_KIND_BY_VALUE = {
+    4: "PEDESTRIAN",
+    6: "CAR",
+    7: "STATIC",
+    8: "BICYCLE",
+    12: "ROAD_MARK",
+    13: "TRAFFIC_SIGN",
+    15: "TRAFFIC_LIGHT",
+    17: "RIDER",
+    18: "TRUCK",
+    19: "BUS",
+    20: "SPECIAL_VEHICLE",
+    21: "MOTORCYCLE",
+    22: "DYNAMIC",
+    26: "SPEED_LIMIT_SIGN",
+    27: "BICYCLE_STATIC",
+    29: "ROAD_OBSTACLE",
+    30: "PARKING_SLOT",
+}
+
+_NON_COLLISION_OBSTACLE_KINDS = {
+    "PARKING_SLOT",
+    "ROAD_MARK",
+    "SPEED_LIMIT_SIGN",
+    "TRAFFIC_LIGHT",
+    "TRAFFIC_SIGN",
 }
 
 
@@ -69,6 +98,42 @@ def _target_point(sim_car_msg: Any, static_data: Any) -> Vec2 | None:
     return None
 
 
+def _obstacle_kind(obstacle: Any) -> str:
+    obstacle_type = getattr(obstacle, "type", None)
+    enum_name = getattr(obstacle_type, "name", None)
+    if enum_name is not None:
+        return str(enum_name).upper()
+    try:
+        return _OBSTACLE_KIND_BY_VALUE.get(
+            int(obstacle_type),
+            "UNKNOWN",
+        )
+    except (TypeError, ValueError):
+        return "UNKNOWN"
+
+
+def _obstacles(sim_car_msg: Any) -> tuple[ObstacleObservation, ...]:
+    return tuple(
+        ObstacleObservation(
+            id=int(getattr(obstacle, "id", -1)),
+            kind=_obstacle_kind(obstacle),
+            position=Vec2(
+                float(obstacle.pos_x),
+                float(obstacle.pos_y),
+            ),
+            heading_rad=-radians(float(getattr(obstacle, "ori_z", 0.0))),
+            length_m=float(getattr(obstacle, "length", 0.0)),
+            width_m=float(getattr(obstacle, "width", 0.0)),
+            velocity_mps=Vec2(
+                float(getattr(obstacle, "vel_x", 0.0)),
+                float(getattr(obstacle, "vel_y", 0.0)),
+            ),
+            extra_info=str(getattr(obstacle, "extra_info", "") or ""),
+        )
+        for obstacle in getattr(sim_car_msg, "obstacles", ())
+    )
+
+
 def _forward_obstacle_distances(
     sim_car_msg: Any,
 ) -> tuple[float | None, float | None, float | None]:
@@ -82,6 +147,8 @@ def _forward_obstacle_distances(
     candidates: list[tuple[float, float, float]] = []
 
     for obstacle in getattr(sim_car_msg, "obstacles", ()):
+        if _obstacle_kind(obstacle) in _NON_COLLISION_OBSTACLE_KINDS:
+            continue
         dx = float(obstacle.pos_x) - float(pose.pos_x)
         dy = float(obstacle.pos_y) - float(pose.pos_y)
         longitudinal = cos_heading * dx + sin_heading * dy
@@ -286,6 +353,12 @@ class MetacarAdapter:
                 ),
                 speed_mps=speed_mps,
                 acceleration_mps2=acceleration_mps2,
+                length_m=float(
+                    getattr(sim_car_msg.main_vehicle, "length", 0.0)
+                ),
+                width_m=float(
+                    getattr(sim_car_msg.main_vehicle, "width", 0.0)
+                ),
             ),
             route=_route_points(sim_car_msg, self._static_data),
             nearest_obstacle_distance_m=obstacle_clearance,
@@ -293,6 +366,7 @@ class MetacarAdapter:
             forward_obstacle_lateral_m=obstacle_lateral,
             traffic_lights=_traffic_lights(sim_car_msg),
             stop_sign_lines=self._stop_sign_lines_cache,
+            obstacles=_obstacles(sim_car_msg),
             target_point=_target_point(sim_car_msg, self._static_data),
             metadata={
                 "adapter": "metacar",

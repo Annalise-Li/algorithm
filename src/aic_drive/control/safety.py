@@ -65,6 +65,8 @@ class SafetySupervisor:
             or "紧急停止" in scene_name
             or "车辆变道" in scene_name
             or "超车" in scene_name
+            or "泊车" in scene_name
+            or "驻车" in scene_name
         )
         if obstacle_distance is not None and not scene_controls_gap:
             if obstacle_distance <= self.config.obstacle_stop_distance_m:

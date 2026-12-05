@@ -1,0 +1,438 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+from math import atan2, cos, hypot, sin, sqrt
+
+from aic_drive.control.geometry import (
+    bearing_to_target,
+    normalize_angle,
+    point_at_lookahead,
+    project_point_to_polyline,
+)
+from aic_drive.control.parking_planner import (
+    HybridAStarConfig,
+    ParkingPathFollower,
+    ParkingPlanner,
+    PlannerPose,
+)
+from aic_drive.control.pure_pursuit import PurePursuitController
+from aic_drive.domain import (
+    ControlCommand,
+    Observation,
+    ObstacleObservation,
+    TrafficLightObservation,
+    Vec2,
+)
+
+SUPPORTED_SCENES = (
+    "有行人右转",
+    "垂直车道泊车",
+    "平行车道泊车",
+    "异形车道泊车",
+    "斜坡泊车",
+    "绿灯禁行",
+    "车辆汇入",
+    "车辆切出",
+)
+
+
+def _clamp(value: float, lower: float, upper: float) -> float:
+    return max(lower, min(upper, value))
+
+
+@dataclass(frozen=True)
+class Post19Config:
+    parking_route_speed_mps: float = 2.0
+    parking_plan_trigger_m: float = 18.0
+    pedestrian_conflict_m: float = 18.0
+    pedestrian_route_radius_m: float = 3.5
+    pedestrian_yield_m: float = 6.0
+    traffic_light_slowdown_m: float = 30.0
+    traffic_light_stop_m: float = 2.5
+    traffic_light_decel_mps2: float = 1.2
+    junction_speed_mps: float = 3.0
+    merge_speed_mps: float = 4.0
+    turn_signal_lookahead_m: float = 12.0
+    turn_signal_threshold_rad: float = 0.3
+
+
+class Post19SceneController:
+    def __init__(
+        self,
+        config: Post19Config | None = None,
+        planner: ParkingPlanner | None = None,
+    ) -> None:
+        self.config = config or Post19Config()
+        self.planner = planner or ParkingPlanner(
+            HybridAStarConfig(max_expansions=4000)
+        )
+        self.fallback_planner = ParkingPlanner(
+            HybridAStarConfig(max_expansions=14000)
+        )
+        self._parking_follower: ParkingPathFollower | None = None
+
+    @staticmethod
+    def supports(scene_name: str) -> bool:
+        return any(name in scene_name for name in SUPPORTED_SCENES)
+
+    def reset(self, observation: Observation) -> None:
+        self._parking_follower = None
+
+    def step(
+        self,
+        observation: Observation,
+        follower: PurePursuitController,
+    ) -> ControlCommand:
+        scene_name = str(observation.metadata.get("scene_name", ""))
+        if "有行人右转" in scene_name:
+            return self._pedestrian_right_turn(observation, follower)
+        if "泊车" in scene_name:
+            return self._parking(observation, follower)
+        if "绿灯禁行" in scene_name:
+            return self._blocked_green(observation, follower)
+        if "车辆汇入" in scene_name or "车辆切出" in scene_name:
+            return self._merge_or_exit(observation, follower)
+        return follower.step(observation)
+
+    def _pedestrian_right_turn(
+        self,
+        observation: Observation,
+        follower: PurePursuitController,
+    ) -> ControlCommand:
+        control_observation = self._extend_to_target(observation)
+        target_speed = self.config.junction_speed_mps
+        hold = False
+        light = self._nearest_traffic_light(control_observation)
+        if light is not None:
+            light_observation, distance_m = light
+            state = light_observation.right_state.upper()
+            if state in {"RED", "YELLOW"}:
+                target_speed = min(
+                    target_speed,
+                    self._approach_speed(
+                        distance_m,
+                        self.config.traffic_light_stop_m,
+                        self.config.traffic_light_decel_mps2,
+                    ),
+                )
+                hold = distance_m <= self.config.traffic_light_stop_m + 0.4
+        pedestrian_clearance = self._pedestrian_clearance(
+            control_observation
+        )
+        if pedestrian_clearance is not None:
+            target_speed = min(
+                target_speed,
+                self._approach_speed(
+                    pedestrian_clearance,
+                    self.config.pedestrian_yield_m,
+                    1.8,
+                ),
+            )
+            hold = hold or (
+                pedestrian_clearance <= self.config.pedestrian_yield_m + 0.4
+            )
+        command = follower.step(
+            control_observation,
+            target_speed_mps=target_speed,
+            stop_at_route_end=True,
+            cross_track_gain_per_m=2.0,
+            max_brake=0.4,
+            max_lateral_acceleration_mps2=4.0,
+            curve_max_throttle=0.08,
+            curve_lookahead_m=4.5,
+        )
+        if hold:
+            command = replace(
+                command,
+                throttle=0.0,
+                brake=max(command.brake, 0.08),
+            )
+        return replace(command, right_blinker_on=True)
+
+    def _parking(
+        self,
+        observation: Observation,
+        follower: PurePursuitController,
+    ) -> ControlCommand:
+        if observation.target_point is None:
+            return follower.step(observation)
+        if self._parking_follower is not None:
+            return self._parking_follower.step(observation)
+        target_distance = observation.ego.pose.position.distance_to(
+            observation.target_point
+        )
+        if target_distance <= self.config.parking_plan_trigger_m:
+            goal_poses = self._parking_goal_poses(observation)
+            attempts = (
+                (self.planner, goal_poses[:1]),
+                (self.fallback_planner, tuple(reversed(goal_poses))),
+            )
+            for planner, ordered_goals in attempts:
+                for goal_pose in ordered_goals:
+                    plan = planner.plan(observation, goal_pose)
+                    if plan is not None:
+                        self._parking_follower = ParkingPathFollower(plan)
+                        return self._parking_follower.step(observation)
+        control_observation = self._extend_to_target(observation)
+        return follower.step(
+            control_observation,
+            target_speed_mps=self.config.parking_route_speed_mps,
+            stop_at_route_end=False,
+            max_brake=0.3,
+            curve_max_throttle=0.08,
+            curve_lookahead_m=4.0,
+        )
+
+    def _blocked_green(
+        self,
+        observation: Observation,
+        follower: PurePursuitController,
+    ) -> ControlCommand:
+        control_observation = self._extend_to_target(observation)
+        target_speed = self.config.junction_speed_mps
+        hold = False
+        light = self._nearest_traffic_light(control_observation)
+        if light is not None:
+            light_observation, distance_m = light
+            state = light_observation.straight_state.upper()
+            if state in {"RED", "YELLOW"}:
+                target_speed = min(
+                    target_speed,
+                    self._approach_speed(
+                        distance_m,
+                        self.config.traffic_light_stop_m,
+                        self.config.traffic_light_decel_mps2,
+                    ),
+                )
+                hold = distance_m <= self.config.traffic_light_stop_m + 0.4
+            elif self._intersection_blocked(control_observation):
+                target_speed = min(
+                    target_speed,
+                    self._approach_speed(
+                        distance_m,
+                        self.config.traffic_light_stop_m,
+                        self.config.traffic_light_decel_mps2,
+                    ),
+                )
+                hold = distance_m <= self.config.traffic_light_stop_m + 0.4
+        command = follower.step(
+            control_observation,
+            target_speed_mps=target_speed,
+            stop_at_route_end=True,
+            cross_track_gain_per_m=2.0,
+            max_brake=0.4,
+            max_lateral_acceleration_mps2=4.0,
+            curve_max_throttle=0.08,
+            curve_lookahead_m=4.5,
+        )
+        if hold:
+            command = replace(
+                command,
+                throttle=0.0,
+                brake=max(command.brake, 0.08),
+            )
+        return command
+
+    def _merge_or_exit(
+        self,
+        observation: Observation,
+        follower: PurePursuitController,
+    ) -> ControlCommand:
+        control_observation = self._extend_to_target(observation)
+        left, right = self._route_turn_signals(
+            control_observation,
+            follower,
+        )
+        command = follower.step(
+            control_observation,
+            target_speed_mps=self.config.merge_speed_mps,
+            stop_at_route_end=True,
+            cross_track_gain_per_m=2.0,
+            max_brake=0.15,
+            curvature_lookahead_m=10.0,
+            max_lateral_acceleration_mps2=3.0,
+            curve_max_throttle=0.08,
+            curve_lookahead_m=4.0,
+        )
+        return replace(
+            command,
+            left_blinker_on=left,
+            right_blinker_on=right,
+        )
+
+    @staticmethod
+    def _extend_to_target(observation: Observation) -> Observation:
+        target = observation.target_point
+        if target is None:
+            return observation
+        route = observation.route
+        if not route:
+            return replace(
+                observation,
+                route=(observation.ego.pose.position, target),
+            )
+        if route[-1].distance_to(target) <= 1e-6:
+            return observation
+        return replace(observation, route=(*route, target))
+
+    def _parking_goal_pose(
+        self,
+        observation: Observation,
+    ) -> PlannerPose | None:
+        goals = self._parking_goal_poses(observation)
+        return goals[0] if goals else None
+
+    def _parking_goal_poses(
+        self,
+        observation: Observation,
+    ) -> tuple[PlannerPose, ...]:
+        target = observation.target_point
+        if target is None:
+            return ()
+        slots = [
+            obstacle
+            for obstacle in observation.obstacles
+            if obstacle.kind.upper() == "PARKING_SLOT"
+        ]
+        if not slots:
+            return ()
+        slot = min(
+            slots,
+            key=lambda obstacle: obstacle.position.distance_to(target),
+        )
+        approach = atan2(
+            target.y - observation.ego.pose.y,
+            target.x - observation.ego.pose.x,
+        )
+        headings = sorted(
+            (slot.heading_rad, slot.heading_rad + 3.141592653589793),
+            key=lambda candidate: abs(
+                normalize_angle(candidate - approach)
+            ),
+        )
+        return tuple(
+            PlannerPose(target.x, target.y, heading)
+            for heading in headings
+        )
+
+    def _pedestrian_clearance(
+        self,
+        observation: Observation,
+    ) -> float | None:
+        if not observation.route:
+            return None
+        clearances = []
+        pose = observation.ego.pose
+        cos_heading = cos(pose.heading_rad)
+        sin_heading = sin(pose.heading_rad)
+        for obstacle in observation.obstacles:
+            if obstacle.kind.upper() != "PEDESTRIAN":
+                continue
+            dx = obstacle.position.x - pose.x
+            dy = obstacle.position.y - pose.y
+            longitudinal = cos_heading * dx + sin_heading * dy
+            if (
+                longitudinal < -1.0
+                or longitudinal > self.config.pedestrian_conflict_m
+            ):
+                continue
+            projection = project_point_to_polyline(
+                obstacle.position,
+                observation.route,
+            )
+            if (
+                projection is None
+                or projection.distance_m
+                > self.config.pedestrian_route_radius_m
+            ):
+                continue
+            clearances.append(max(0.0, hypot(dx, dy) - 2.0))
+        return min(clearances) if clearances else None
+
+    def _intersection_blocked(self, observation: Observation) -> bool:
+        pose = observation.ego.pose
+        cos_heading = cos(pose.heading_rad)
+        sin_heading = sin(pose.heading_rad)
+        for obstacle in observation.obstacles:
+            if obstacle.kind.upper() in {
+                "PARKING_SLOT",
+                "PEDESTRIAN",
+                "ROAD_MARK",
+                "TRAFFIC_LIGHT",
+                "TRAFFIC_SIGN",
+            }:
+                continue
+            dx = obstacle.position.x - pose.x
+            dy = obstacle.position.y - pose.y
+            longitudinal = cos_heading * dx + sin_heading * dy
+            lateral = -sin_heading * dx + cos_heading * dy
+            if (
+                0.0 <= longitudinal <= 18.0
+                and abs(lateral) <= 4.0
+                and obstacle.speed_mps <= 0.8
+            ):
+                return True
+        return False
+
+    @staticmethod
+    def _nearest_traffic_light(
+        observation: Observation,
+    ) -> tuple[TrafficLightObservation, float] | None:
+        pose = observation.ego.pose
+        cos_heading = cos(pose.heading_rad)
+        sin_heading = sin(pose.heading_rad)
+        candidates = []
+        for light in observation.traffic_lights:
+            dx = light.position.x - pose.x
+            dy = light.position.y - pose.y
+            longitudinal = cos_heading * dx + sin_heading * dy
+            lateral = -sin_heading * dx + cos_heading * dy
+            if longitudinal < -2.0 or abs(lateral) > 12.0:
+                continue
+            candidates.append((light, hypot(dx, dy)))
+        return min(candidates, key=lambda item: item[1]) if candidates else None
+
+    def _route_turn_signals(
+        self,
+        observation: Observation,
+        follower: PurePursuitController,
+    ) -> tuple[bool, bool]:
+        if not observation.route:
+            return False, False
+        projection = project_point_to_polyline(
+            observation.ego.pose.position,
+            observation.route,
+            start_index=max(0, follower._route_progress_index - 3),
+            end_index=min(
+                len(observation.route) - 1,
+                follower._route_progress_index + 40,
+            ),
+        )
+        target = point_at_lookahead(
+            observation.route,
+            observation.ego.pose.position,
+            self.config.turn_signal_lookahead_m,
+            projection=projection,
+        )
+        if target is None:
+            return False, False
+        error = normalize_angle(
+            bearing_to_target(observation.ego.pose, target)
+        )
+        if error > self.config.turn_signal_threshold_rad:
+            return True, False
+        if error < -self.config.turn_signal_threshold_rad:
+            return False, True
+        return False, False
+
+    @staticmethod
+    def _approach_speed(
+        distance_m: float,
+        stop_margin_m: float,
+        decel_mps2: float,
+    ) -> float:
+        return sqrt(
+            2.0
+            * decel_mps2
+            * max(0.0, distance_m - stop_margin_m)
+        )

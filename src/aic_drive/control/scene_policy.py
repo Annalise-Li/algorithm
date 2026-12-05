@@ -11,6 +11,7 @@ from aic_drive.control.geometry import (
     point_at_lookahead,
     project_point_to_polyline,
 )
+from aic_drive.control.post19_scene_policy import Post19SceneController
 from aic_drive.control.pure_pursuit import PurePursuitController
 from aic_drive.domain import (
     ControlCommand,
@@ -145,9 +146,11 @@ class SceneAwareController:
         self,
         follower: PurePursuitController | None = None,
         config: ScenePolicyConfig | None = None,
+        post19_controller: Post19SceneController | None = None,
     ) -> None:
         self.follower = follower or PurePursuitController()
         self.config = config or ScenePolicyConfig()
+        self.post19_controller = post19_controller or Post19SceneController()
         self._scene_name = ""
         self._overtake_active = False
         self._overtake_started_s = 0.0
@@ -160,6 +163,7 @@ class SceneAwareController:
 
     def reset(self, observation: Observation) -> None:
         self.follower.reset(observation)
+        self.post19_controller.reset(observation)
         self._scene_name = str(observation.metadata.get("scene_name", ""))
         self._overtake_active = False
         self._overtake_started_s = 0.0
@@ -172,6 +176,8 @@ class SceneAwareController:
 
     def step(self, observation: Observation) -> ControlCommand:
         scene_name = str(observation.metadata.get("scene_name", self._scene_name))
+        if self.post19_controller.supports(scene_name):
+            return self.post19_controller.step(observation, self.follower)
         gap = observation.forward_obstacle_center_distance_m
         target_speed = self._scene_speed(scene_name)
         is_follow = "车辆跟随" in scene_name

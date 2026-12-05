@@ -56,12 +56,16 @@ class EgoState:
     pose: Pose2D
     speed_mps: float
     acceleration_mps2: float = 0.0
+    length_m: float = 0.0
+    width_m: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "pose": self.pose.to_dict(),
             "speed_mps": self.speed_mps,
             "acceleration_mps2": self.acceleration_mps2,
+            "length_m": self.length_m,
+            "width_m": self.width_m,
         }
 
     @classmethod
@@ -70,6 +74,8 @@ class EgoState:
             pose=Pose2D.from_dict(data["pose"]),
             speed_mps=float(data["speed_mps"]),
             acceleration_mps2=float(data.get("acceleration_mps2", 0.0)),
+            length_m=float(data.get("length_m", 0.0)),
+            width_m=float(data.get("width_m", 0.0)),
         )
 
 
@@ -111,6 +117,49 @@ class TrafficLightObservation:
 
 
 @dataclass(frozen=True)
+class ObstacleObservation:
+    id: int
+    kind: str
+    position: Vec2
+    heading_rad: float = 0.0
+    length_m: float = 0.0
+    width_m: float = 0.0
+    velocity_mps: Vec2 = Vec2(0.0, 0.0)
+    extra_info: str = ""
+
+    @property
+    def speed_mps(self) -> float:
+        return hypot(self.velocity_mps.x, self.velocity_mps.y)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "kind": self.kind,
+            "position": self.position.to_dict(),
+            "heading_rad": self.heading_rad,
+            "length_m": self.length_m,
+            "width_m": self.width_m,
+            "velocity_mps": self.velocity_mps.to_dict(),
+            "extra_info": self.extra_info,
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> "ObstacleObservation":
+        return cls(
+            id=int(data["id"]),
+            kind=str(data.get("kind", "UNKNOWN")),
+            position=Vec2.from_dict(data["position"]),
+            heading_rad=float(data.get("heading_rad", 0.0)),
+            length_m=float(data.get("length_m", 0.0)),
+            width_m=float(data.get("width_m", 0.0)),
+            velocity_mps=Vec2.from_dict(
+                data.get("velocity_mps", {"x": 0.0, "y": 0.0})
+            ),
+            extra_info=str(data.get("extra_info", "")),
+        )
+
+
+@dataclass(frozen=True)
 class Observation:
     timestamp_s: float
     ego: EgoState
@@ -120,6 +169,7 @@ class Observation:
     forward_obstacle_lateral_m: float | None = None
     traffic_lights: tuple[TrafficLightObservation, ...] = ()
     stop_sign_lines: tuple[Vec2, ...] = ()
+    obstacles: tuple[ObstacleObservation, ...] = ()
     target_point: Vec2 | None = None
     metadata: Mapping[str, Any] = field(default_factory=dict)
 
@@ -136,6 +186,9 @@ class Observation:
             ],
             "stop_sign_lines": [
                 point.to_dict() for point in self.stop_sign_lines
+            ],
+            "obstacles": [
+                obstacle.to_dict() for obstacle in self.obstacles
             ],
             "target_point": (
                 self.target_point.to_dict()
@@ -173,6 +226,10 @@ class Observation:
             stop_sign_lines=tuple(
                 Vec2.from_dict(point)
                 for point in data.get("stop_sign_lines", [])
+            ),
+            obstacles=tuple(
+                ObstacleObservation.from_dict(obstacle)
+                for obstacle in data.get("obstacles", [])
             ),
             target_point=(
                 Vec2.from_dict(data["target_point"])

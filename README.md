@@ -7,7 +7,8 @@ MetaCar SDK.
 ## Current Branch Policy
 
 - `main` is the stable integration branch.
-- Active development stays on `feature/foundation`.
+- Active development for the scenes 20-27 rewrite stays on
+  `feature/scenes-20-27-rewrite`.
 - Do not merge into `main` unless the project owner explicitly asks for a merge.
 
 ## Implemented
@@ -20,6 +21,8 @@ MetaCar SDK.
 - JSONL replay and run metadata.
 - Offline kinematic bicycle adapter for end-to-end testing.
 - MetaCar `SceneAPI` adapter and `--adapter metacar` entry point.
+- Hybrid A* parking planner with forward/reverse motion primitives.
+- Structured obstacle rectangles and parking-slot heading constraints.
 - Standard-library test suite.
 
 ## Layout
