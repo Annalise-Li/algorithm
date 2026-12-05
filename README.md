@@ -21,7 +21,8 @@ MetaCar SDK.
 - Offline kinematic bicycle adapter for end-to-end testing.
 - MetaCar `SceneAPI` adapter and `--adapter metacar` entry point.
 - Structured obstacle, pedestrian, parking-slot, and road-stop-line observations.
-- Simple scene policies for scenes 20-27, isolated from the confirmed 1-19 paths.
+- Special policies for scenes 20, 25, 26, and 27; scenes 21-24 reuse the
+  confirmed shared parking policy.
 - Standard-library test suite.
 
 ## Layout

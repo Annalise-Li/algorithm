@@ -95,9 +95,10 @@ class ScenePolicyConfig:
     overtake_min_hold_s: float = 5.0
     overtake_return_s: float = 2.0
     overtake_merge_zone_m: float = 15.0
-    overtake_throttle_speed_gain_per_mps: float = 0.08
+    overtake_throttle_speed_gain_per_mps: float = 0.14
     overtake_max_throttle: float = 0.20
     overtake_curve_max_throttle: float = 0.15
+    overtake_return_max_throttle: float = 0.025
     complex_overtake_extra_lane_offset_m: float = 10.0
     complex_overtake_blocked_gap_m: float = 6.0
     roundabout_curve_lookahead_m: float = 5.0
@@ -108,6 +109,9 @@ class ScenePolicyConfig:
     auxiliary_road_max_brake: float = 0.15
     roundabout_throttle_speed_gain_per_mps: float = 0.12
     roundabout_max_throttle: float = 0.40
+    corner_steering_throttle_threshold: float = 0.30
+    corner_steering_release_threshold: float = 0.10
+    corner_steering_max_throttle: float = 0.025
     parking_cross_track_gain_per_m: float = 1.0
     t_junction_cross_track_gain_per_m: float = 3.0
     intersection_cross_track_gain_per_m: float = 2.0
@@ -123,6 +127,7 @@ class ScenePolicyConfig:
     parking_route_end_decel_mps2: float = 1.2
     parking_stop_tolerance_m: float = 0.25
     parking_stop_speed_mps: float = 0.20
+    parking_terminal_approach_m: float = 2.0
     intersection_max_brake: float = 0.40
     traffic_light_slowdown_m: float = 30.0
     traffic_light_stop_m: float = 6.0
@@ -151,6 +156,7 @@ class SceneAwareController:
         self._overtake_started_s = 0.0
         self._overtake_return_started_s: float | None = None
         self._overtake_extra_lane_started_s: float | None = None
+        self._corner_steering_throttle_active = False
         self._active_stop_sign: Vec2 | None = None
         self._stop_sign_hold_started_s: float | None = None
         self._handled_stop_signs: set[Vec2] = set()
@@ -163,6 +169,7 @@ class SceneAwareController:
         self._overtake_started_s = 0.0
         self._overtake_return_started_s = None
         self._overtake_extra_lane_started_s = None
+        self._corner_steering_throttle_active = False
         self._active_stop_sign = None
         self._stop_sign_hold_started_s = None
         self._handled_stop_signs.clear()
@@ -231,8 +238,20 @@ class SceneAwareController:
             self.follower.config.max_speed_mps,
         )
         control_observation = observation
+        if is_parking and observation.target_point is not None:
+            parking_route = self._route_to_target(
+                observation.route,
+                observation.target_point,
+                observation.ego.pose.position,
+            )
+            if parking_route is not observation.route:
+                control_observation = replace(
+                    observation,
+                    route=parking_route,
+                )
         left_blinker_on = False
         right_blinker_on = False
+        returning = False
         hold_for_intersection = False
         if is_overtake:
             self._update_overtake_state(
@@ -245,10 +264,15 @@ class SceneAwareController:
                     observation.timestamp_s - self._overtake_started_s,
                 )
                 lateral = observation.forward_obstacle_lateral_m
+                remaining_m = path_remaining_distance(
+                    observation.route,
+                    observation.ego.pose.position,
+                )
                 if (
                     self._overtake_return_started_s is None
                     and elapsed_s >= self.config.overtake_min_hold_s
                     and gap is None
+                    and remaining_m <= self.config.overtake_merge_zone_m
                 ):
                     self._overtake_return_started_s = observation.timestamp_s
                 return_elapsed_s = (
@@ -259,10 +283,6 @@ class SceneAwareController:
                         observation.timestamp_s
                         - self._overtake_return_started_s,
                     )
-                )
-                remaining_m = path_remaining_distance(
-                    observation.route,
-                    observation.ego.pose.position,
                 )
                 lateral_offset = self._overtake_offset(
                     elapsed_s,
@@ -573,6 +593,36 @@ class SceneAwareController:
             curve_max_throttle=curve_throttle_limit,
             curve_lookahead_m=curve_lookahead,
         )
+        if is_overtake and returning:
+            command = replace(
+                command,
+                throttle=min(
+                    command.throttle,
+                    self.config.overtake_return_max_throttle,
+                ),
+            )
+        if is_roundabout or is_t_junction:
+            absolute_steering = abs(command.steering)
+            if (
+                absolute_steering
+                >= self.config.corner_steering_throttle_threshold
+            ):
+                self._corner_steering_throttle_active = True
+            elif (
+                absolute_steering
+                <= self.config.corner_steering_release_threshold
+            ):
+                self._corner_steering_throttle_active = False
+        else:
+            self._corner_steering_throttle_active = False
+        if self._corner_steering_throttle_active:
+            command = replace(
+                command,
+                throttle=min(
+                    command.throttle,
+                    self.config.corner_steering_max_throttle,
+                ),
+            )
         if hold_for_intersection:
             if observation.ego.speed_mps <= 0.15:
                 command = replace(
@@ -612,6 +662,33 @@ class SceneAwareController:
         if not candidates:
             return None
         return min(candidates, key=lambda candidate: candidate[1])
+
+    def _route_to_target(
+        self,
+        route: tuple[Vec2, ...],
+        target: Vec2,
+        position: Vec2,
+    ) -> tuple[Vec2, ...]:
+        if (
+            position.distance_to(target)
+            <= self.config.parking_terminal_approach_m
+        ):
+            dx = target.x - position.x
+            dy = target.y - position.y
+            distance = sqrt(dx * dx + dy * dy)
+            if distance > 1e-6:
+                preview_distance = self.follower.config.lookahead_min_m
+                preview = Vec2(
+                    target.x + dx / distance * preview_distance,
+                    target.y + dy / distance * preview_distance,
+                )
+                return (position, target, preview)
+            return (position, target)
+        if not route:
+            return (target,)
+        if route[-1].distance_to(target) <= 1e-6:
+            return route
+        return (*route, target)
 
     def _nearest_stop_sign_line(
         self,
@@ -710,7 +787,10 @@ class SceneAwareController:
                 / max(self.config.overtake_return_s, 1e-6)
             )
             offset = max(0.0, lane_offset - return_offset)
-        if remaining_m < self.config.overtake_merge_zone_m:
+        if (
+            return_elapsed_s is not None
+            and remaining_m < self.config.overtake_merge_zone_m
+        ):
             merge_fraction = _clamp(
                 (remaining_m - 2.0)
                 / max(self.config.overtake_merge_zone_m - 2.0, 1e-6),

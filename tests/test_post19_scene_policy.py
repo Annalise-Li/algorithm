@@ -4,9 +4,13 @@ from aic_drive.control.post19_scene_policy import (
     SUPPORTED_POST19_SCENES,
     Post19SceneController,
 )
-from aic_drive.control.pure_pursuit import PurePursuitController
+from aic_drive.control.pure_pursuit import (
+    PurePursuitConfig,
+    PurePursuitController,
+)
 from aic_drive.control.scene_policy import SceneAwareController
 from aic_drive.domain import (
+    ControlCommand,
     EgoState,
     Observation,
     ObstacleObservation,
@@ -14,6 +18,22 @@ from aic_drive.domain import (
     TrafficLightObservation,
     Vec2,
 )
+
+
+class FixedCommandFollower:
+    config = PurePursuitConfig(max_speed_mps=8.33)
+    _route_progress_index = 0
+
+    def __init__(self, command):
+        self.command = command
+
+    def reset(self, observation):
+        return None
+
+    def step(self, observation, **kwargs):
+        self.last_observation = observation
+        self.last_kwargs = kwargs
+        return self.command
 
 
 def observation(
@@ -69,15 +89,11 @@ class Post19ScenePolicyTests(unittest.TestCase):
         controller.reset(initial)
         return controller
 
-    def test_supported_scene_names_cover_20_through_27(self):
+    def test_supported_scene_names_cover_only_special_post19_scenes(self):
         self.assertEqual(
             set(SUPPORTED_POST19_SCENES),
             {
                 "有行人右转",
-                "垂直车道泊车",
-                "平行车道泊车",
-                "异形车道泊车",
-                "斜坡泊车",
                 "绿灯禁行",
                 "车辆汇入",
                 "车辆切出",
@@ -89,6 +105,10 @@ class Post19ScenePolicyTests(unittest.TestCase):
             "无保护左转",
             "辅路驶入、驶出",
             "左侧车道超车",
+            "垂直车道泊车",
+            "平行车道泊车",
+            "异形车道泊车",
+            "斜坡泊车",
         ):
             with self.subTest(legacy_scene=legacy_scene):
                 self.assertFalse(Post19SceneController.supports(legacy_scene))
@@ -111,7 +131,8 @@ class Post19ScenePolicyTests(unittest.TestCase):
         command = controller.step(current)
 
         self.assertEqual(command.throttle, 0.0)
-        self.assertGreaterEqual(command.brake, 0.8)
+        self.assertAlmostEqual(command.brake, 0.08)
+        self.assertEqual(command.gear, "D")
         self.assertTrue(command.right_blinker_on)
         self.assertFalse(command.left_blinker_on)
 
@@ -147,11 +168,17 @@ class Post19ScenePolicyTests(unittest.TestCase):
         command = controller.step(current)
 
         self.assertEqual(command.throttle, 0.0)
-        self.assertGreaterEqual(command.brake, 0.8)
+        self.assertAlmostEqual(command.brake, 0.08)
+        self.assertEqual(command.gear, "D")
         self.assertTrue(command.right_blinker_on)
 
     def test_parking_scenes_stop_at_platform_target(self):
-        for scene_name in SUPPORTED_POST19_SCENES[1:5]:
+        for scene_name in (
+            "垂直车道泊车",
+            "平行车道泊车",
+            "异形车道泊车",
+            "斜坡泊车",
+        ):
             with self.subTest(scene_name=scene_name):
                 current = observation(
                     scene_name,
@@ -163,27 +190,64 @@ class Post19ScenePolicyTests(unittest.TestCase):
 
                 command = controller.step(current)
 
+                self.assertFalse(
+                    Post19SceneController.supports(scene_name)
+                )
                 self.assertEqual(command.gear, "P")
                 self.assertEqual(command.brake, 1.0)
 
-    def test_parking_scene_falls_back_to_parking_slot_center(self):
-        parking_slot = ObstacleObservation(
-            id=30,
-            kind="PARKING_SLOT",
-            position=Vec2(20.0, 0.0),
+    def test_parking_scenes_extend_route_and_use_parking_stop_profile(self):
+        target = Vec2(20.0, 8.0)
+        route = (Vec2(0.0, 0.0), Vec2(20.0, 0.0))
+        for scene_name in (
+            "垂直车道泊车",
+            "平行车道泊车",
+            "异形车道泊车",
+            "斜坡泊车",
+        ):
+            with self.subTest(scene_name=scene_name):
+                follower = FixedCommandFollower(ControlCommand())
+                controller = SceneAwareController(follower)
+                current = observation(
+                    scene_name,
+                    target=target,
+                    route=route,
+                )
+                controller.reset(current)
+
+                controller.step(current)
+
+                self.assertEqual(
+                    follower.last_observation.route[-1],
+                    target,
+                )
+                self.assertEqual(follower.last_kwargs["stop_point"], target)
+                self.assertEqual(
+                    follower.last_kwargs["route_end_decel_mps2"],
+                    1.2,
+                )
+                self.assertEqual(
+                    follower.last_kwargs["stop_distance_tolerance_m"],
+                    0.25,
+                )
+
+    def test_pedestrian_right_turn_uses_corner_throttle_guard(self):
+        follower = FixedCommandFollower(
+            ControlCommand(throttle=0.2, steering=-0.4)
         )
         current = observation(
-            "异形车道泊车",
-            x=19.95,
-            speed=0.05,
-            obstacles=(parking_slot,),
+            "有行人右转",
+            x=10.0,
+            speed=1.0,
+            traffic_lights=(traffic_light(),),
         )
-        controller = self.make_controller(current)
+        controller = SceneAwareController(follower)
+        controller.reset(current)
 
         command = controller.step(current)
 
-        self.assertEqual(command.gear, "P")
-        self.assertEqual(command.brake, 1.0)
+        self.assertAlmostEqual(command.throttle, 0.025)
+        self.assertTrue(command.right_blinker_on)
 
     def test_green_light_scene_holds_when_intersection_is_blocked(self):
         blocked_vehicle = ObstacleObservation(
@@ -203,7 +267,29 @@ class Post19ScenePolicyTests(unittest.TestCase):
         command = controller.step(current)
 
         self.assertEqual(command.throttle, 0.0)
-        self.assertGreaterEqual(command.brake, 0.8)
+        self.assertAlmostEqual(command.brake, 0.08)
+        self.assertEqual(command.gear, "D")
+
+    def test_green_light_blocked_parks_once_stopped(self):
+        blocked_vehicle = ObstacleObservation(
+            id=6,
+            kind="CAR",
+            position=Vec2(21.0, 0.0),
+        )
+        current = observation(
+            "绿灯禁行",
+            x=18.0,
+            speed=0.05,
+            traffic_lights=(traffic_light(straight="GREEN"),),
+            obstacles=(blocked_vehicle,),
+        )
+        controller = self.make_controller(current)
+
+        command = controller.step(current)
+
+        self.assertEqual(command.throttle, 0.0)
+        self.assertEqual(command.brake, 1.0)
+        self.assertEqual(command.gear, "P")
 
     def test_green_light_scene_proceeds_when_intersection_is_clear(self):
         current = observation(
@@ -217,6 +303,21 @@ class Post19ScenePolicyTests(unittest.TestCase):
         command = controller.step(current)
 
         self.assertGreater(command.throttle, 0.0)
+
+    def test_green_light_scene_still_obeys_red_signal(self):
+        current = observation(
+            "绿灯禁行",
+            x=18.0,
+            speed=1.0,
+            traffic_lights=(traffic_light(straight="RED"),),
+        )
+        controller = self.make_controller(current)
+
+        command = controller.step(current)
+
+        self.assertEqual(command.throttle, 0.0)
+        self.assertAlmostEqual(command.brake, 0.08)
+        self.assertEqual(command.gear, "D")
 
     def test_green_light_scene_ignores_moving_intersection_traffic(self):
         moving_vehicle = ObstacleObservation(
@@ -251,16 +352,16 @@ class Post19ScenePolicyTests(unittest.TestCase):
         )
 
         right_controller = self.make_controller(
-            observation("车辆汇入", route=right_route)
+            observation("车辆汇入", x=5.0, route=right_route)
         )
         right_command = right_controller.step(
-            observation("车辆汇入", route=right_route)
+            observation("车辆汇入", x=5.0, route=right_route)
         )
         left_controller = self.make_controller(
-            observation("车辆切出", route=left_route)
+            observation("车辆切出", x=5.0, route=left_route)
         )
         left_command = left_controller.step(
-            observation("车辆切出", route=left_route)
+            observation("车辆切出", x=5.0, route=left_route)
         )
 
         self.assertTrue(right_command.right_blinker_on)

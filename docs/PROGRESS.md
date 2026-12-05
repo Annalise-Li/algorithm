@@ -2,11 +2,17 @@
 
 Last updated: 2026-12-05
 
+Experiment and training-data procedure:
+`docs/EXPERIMENT_PROTOCOL.md`
+
+Machine-readable scene inventory and run index:
+`experiments/training_catalog.json`
+
 ## Branch and Release State
 
 - Development branch: `feature/scenes-20-27`
 - Stable first-nine branch: `feature/foundation` at `5211ee8`
-- Scenes 10-19 branch: `feature/scenes-10-19` at `c67a6b7`
+- Scenes 10-19 branch: `feature/scenes-10-19` at `3b5c40a`
 - Last tested release tag: `v0.2.0-six-scenes`
 - Integration branch: `main`
 - Merge policy: do not merge into `main` unless explicitly requested.
@@ -85,10 +91,10 @@ Additional development observations:
 
 | Scene | Latest result | Notes |
 |---|---|---|
-| 限速行驶 | 100.00 | Completed in 19.57 s with no overspeed penalty |
+| 限速行驶 | 110.00 | Full score; no overspeed or acceleration warning |
 | 车辆变道 | 110.00 | Completed after bypassing the adjacent-lane cone stop |
-| 环岛驶入、驶出 | 80.00 | Three road-edge warnings from left/right steering oscillation |
-| 左侧车道超车 | Retest required | Returned to the blocked lane too early and timed out behind the lead car |
+| 环岛驶入、驶出 | 110.00 | Full score; no acceleration or road-edge penalty |
+| 左侧车道超车 | 110.00 | Full score; no collision or acceleration warning |
 | 辅路驶入、驶出 | 110.00 | Completed |
 | 复杂路况超车 | Pending UI test | Uses the overtake state machine with a lower-speed profile |
 | 上下坡驻车 | Pending UI test | Uses the authoritative scene endpoint and parks in P |
@@ -96,10 +102,10 @@ Additional development observations:
 | 十字路口通行 | Pending UI test | Uses straight traffic-light state and intersection braking |
 | 无保护左转 | Pending UI test | Uses left-turn light state, left signal, and reduced turn speed |
 | 有行人右转 | Pending UI test | Yields to pedestrians near the route and obeys the right-turn signal |
-| 垂直车道泊车 | Pending UI test | Uses the platform endpoint or parking-slot center |
-| 平行车道泊车 | Pending UI test | Uses the platform endpoint or parking-slot center |
-| 异形车道泊车 | Pending UI test | Uses the platform endpoint or parking-slot center |
-| 斜坡泊车 | Pending UI test | Uses the platform endpoint or parking-slot center |
+| 垂直车道泊车 | Pending UI test | Reuses the shared parking route and stop profile |
+| 平行车道泊车 | Pending UI test | Reuses the shared parking route and stop profile |
+| 异形车道泊车 | Pending UI test | Reuses the shared parking route and stop profile |
+| 斜坡泊车 | Pending UI test | Reuses the shared parking route and stop profile |
 | 绿灯禁行 | Pending UI test | Holds before a green light while the intersection is blocked |
 | 车辆汇入 | Pending UI test | Follows the route and signals the route turn direction |
 | 车辆切出 | Pending UI test | Follows the route and signals the route turn direction |
@@ -157,10 +163,22 @@ so `total_reward` in the terminal remains an internal placeholder.
 - Removed roundabout cross-track steering feedback, increased its cruise speed,
   and retained smooth pure-pursuit steering. Replay simulation showed zero
   steering direction reversals and approximately 0.93 m maximum path deviation.
+- Capped roundabout throttle at 0.025 while absolute steering remains at least
+  0.30, with release only below 0.10, preventing throttle jumps throughout the
+  entry and exit transitions when curvature falls below the prediction
+  threshold.
 - Triggered left overtaking from 30 m behind the lead car, expanded overtaking
   observation to 10 m laterally, and disabled route-end braking while passing.
 - Kept the overtaking lane active until the lead car disappears from the forward
-  corridor, preventing an early return into the blocked lane.
+  route remains, preventing an early return when the lead merely leaves the
+  forward sensing corridor during a lane change.
+- Require both a clear forward corridor and the final 15 m before merging back;
+  stay in the overtaking lane if the lead vehicle is still alongside.
+- Increased the overtake throttle gain so the pass can complete before the
+  route-end merge zone.
+- Limit throttle to 0.025 while merging back to the original lane; recorded
+  collisions and acceleration spikes occurred while the steering angle was
+  still large during this phase.
 - Added structured traffic-light observations from the MetaCar SDK, including
   straight, left, and right states plus remaining time.
 - Added intersection policies for T-junctions, crossroads, and unprotected left
@@ -169,6 +187,10 @@ so `total_reward` in the terminal remains an internal placeholder.
   automatic release, so non-signal T-junctions cannot deadlock indefinitely.
 - Added a parking policy that treats the scene endpoint as the stopping target
   and selects park gear only after reaching it at low speed.
+- Extend the parking control route to the authoritative target point when the
+  navigation route ends short of it.
+- Reuse the roundabout steering-throttle hysteresis for T-junctions so full
+  steering cannot continue building speed through the turn.
 - Added a separate, lower-speed profile for complex-road overtaking.
 - Added structured obstacle observations, including kind, pose, dimensions,
   velocity, and extra SDK information.
@@ -176,7 +198,8 @@ so `total_reward` in the terminal remains an internal placeholder.
 - Added an isolated post-19 scene controller so scenes 1-19 retain their
   existing policy path.
 - Added pedestrian yielding and right-turn signal handling for scene 20.
-- Added endpoint and parking-slot stopping for scenes 21-24.
+- Routed scenes 21-24 through the existing target-extension and parking-stop
+  profile instead of maintaining a second parking implementation.
 - Added blocked-intersection holding for scene 25 and route-turn signaling for
   scenes 26-27.
 
@@ -224,9 +247,9 @@ Git. They can be analyzed directly from the workspace.
 ## Immediate Next Actions
 
 1. Keep scenes 1-9 protected on `feature/foundation`.
-2. Keep scenes 10-19 protected on `feature/scenes-10-19`.
-3. UI-test scenes 20-27 one at a time and collect route/telemetry records.
-4. Adjust scene-specific parameters only from recorded failures; do not alter
-   the confirmed 1-19 policy paths.
-5. Re-run the full regression after each parameter change.
+2. Keep the confirmed scenes 10-14 protected on `feature/scenes-10-19`.
+3. Run first single-scene UI tests for scenes 15-19 and collect telemetry.
+4. Run first single-scene UI tests for scenes 20-27 on this branch.
+5. Add every run to `experiments/training_catalog.json`.
+6. Re-run the full regression after each parameter change.
 

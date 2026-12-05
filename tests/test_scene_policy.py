@@ -1,8 +1,12 @@
 import unittest
 
-from aic_drive.control.pure_pursuit import PurePursuitController
+from aic_drive.control.pure_pursuit import (
+    PurePursuitConfig,
+    PurePursuitController,
+)
 from aic_drive.control.scene_policy import SceneAwareController
 from aic_drive.domain import (
+    ControlCommand,
     EgoState,
     Observation,
     Pose2D,
@@ -11,10 +15,26 @@ from aic_drive.domain import (
 )
 
 
+class FixedCommandFollower:
+    config = PurePursuitConfig(max_speed_mps=8.33)
+    _route_progress_index = 0
+
+    def __init__(self, command):
+        self.command = command
+
+    def reset(self, observation):
+        pass
+
+    def step(self, observation, **kwargs):
+        self.last_observation = observation
+        return self.command
+
+
 def observation(
     scene_name,
     gap=None,
     x=0.0,
+    y=0.0,
     speed=0.0,
     target=None,
     lateral=None,
@@ -26,7 +46,7 @@ def observation(
     return Observation(
         timestamp_s=timestamp,
         ego=EgoState(
-            pose=Pose2D(x=x, y=0.0, heading_rad=0.0),
+            pose=Pose2D(x=x, y=y, heading_rad=0.0),
             speed_mps=speed,
         ),
         route=(
@@ -128,6 +148,36 @@ class ScenePolicyTests(unittest.TestCase):
         self.assertEqual(controller._scene_speed("十字路口通行"), 4.5)
         self.assertEqual(controller._scene_speed("无保护左转"), 3.2)
 
+    def test_roundabout_caps_throttle_when_steering_is_high(self):
+        for steering, expected_throttle in ((0.2, 0.4), (0.34, 0.025)):
+            with self.subTest(steering=steering):
+                follower = FixedCommandFollower(
+                    ControlCommand(throttle=0.4, steering=steering)
+                )
+                controller = SceneAwareController(follower)
+                controller.reset(observation("环岛驶入、驶出"))
+
+                command = controller.step(observation("环岛驶入、驶出"))
+
+                self.assertAlmostEqual(command.throttle, expected_throttle)
+                self.assertAlmostEqual(command.steering, steering)
+
+    def test_roundabout_throttle_stays_capped_until_steering_releases(self):
+        follower = FixedCommandFollower(
+            ControlCommand(throttle=0.4, steering=0.34)
+        )
+        controller = SceneAwareController(follower)
+        controller.reset(observation("环岛驶入、驶出"))
+        controller.step(observation("环岛驶入、驶出"))
+
+        follower.command = ControlCommand(throttle=0.4, steering=0.2)
+        still_capped = controller.step(observation("环岛驶入、驶出"))
+        follower.command = ControlCommand(throttle=0.4, steering=0.05)
+        released = controller.step(observation("环岛驶入、驶出"))
+
+        self.assertAlmostEqual(still_capped.throttle, 0.025)
+        self.assertAlmostEqual(released.throttle, 0.4)
+
     def test_lane_change_scene_uses_right_signal(self):
         controller = self.make_controller()
 
@@ -192,7 +242,7 @@ class ScenePolicyTests(unittest.TestCase):
 
         self.assertAlmostEqual(lane_offset, 6.0)
 
-    def test_overtake_holds_left_lane_until_lead_clear(self):
+    def test_overtake_does_not_return_when_lead_leaves_forward_corridor(self):
         controller = self.make_controller()
         controller.step(
             observation(
@@ -211,7 +261,7 @@ class ScenePolicyTests(unittest.TestCase):
             )
         )
         self.assertIsNone(controller._overtake_return_started_s)
-        clear = controller.step(
+        hidden_by_lane_change = controller.step(
             observation(
                 "左侧车道超车",
                 gap=None,
@@ -219,11 +269,34 @@ class ScenePolicyTests(unittest.TestCase):
                 timestamp=10.0,
             )
         )
+        self.assertIsNone(controller._overtake_return_started_s)
+        still_blocked_near_route_end = controller.step(
+            observation(
+                "左侧车道超车",
+                gap=8.0,
+                lateral=3.8,
+                x=40.0,
+                timestamp=11.0,
+            )
+        )
+        self.assertIsNone(controller._overtake_return_started_s)
+        clear_near_route_end = controller.step(
+            observation(
+                "左侧车道超车",
+                gap=None,
+                lateral=None,
+                x=40.0,
+                timestamp=12.0,
+            )
+        )
 
         self.assertFalse(still_blocked.left_blinker_on)
         self.assertFalse(still_blocked.right_blinker_on)
+        self.assertFalse(hidden_by_lane_change.left_blinker_on)
+        self.assertFalse(hidden_by_lane_change.right_blinker_on)
+        self.assertFalse(still_blocked_near_route_end.right_blinker_on)
         self.assertIsNotNone(controller._overtake_return_started_s)
-        self.assertTrue(clear.right_blinker_on)
+        self.assertTrue(clear_near_route_end.right_blinker_on)
 
     def test_overtake_scene_does_not_brake_for_route_end(self):
         controller = self.make_controller()
@@ -234,6 +307,47 @@ class ScenePolicyTests(unittest.TestCase):
 
         self.assertEqual(command.gear, "D")
         self.assertGreater(command.throttle, 0.0)
+
+    def test_overtake_holds_lane_at_route_end_until_return_is_clear(self):
+        controller = self.make_controller()
+
+        blocked = controller._overtake_offset(
+            elapsed_s=10.0,
+            remaining_m=5.0,
+            return_elapsed_s=None,
+            lane_offset=4.0,
+        )
+        returning = controller._overtake_offset(
+            elapsed_s=10.0,
+            remaining_m=5.0,
+            return_elapsed_s=0.0,
+            lane_offset=4.0,
+        )
+
+        self.assertAlmostEqual(blocked, 4.0)
+        self.assertLess(returning, 4.0)
+
+    def test_overtake_return_caps_throttle(self):
+        follower = FixedCommandFollower(
+            ControlCommand(throttle=0.2, steering=-0.4)
+        )
+        controller = SceneAwareController(follower)
+        controller.reset(observation("左侧车道超车"))
+        controller._overtake_active = True
+        controller._overtake_started_s = 0.0
+        controller._overtake_return_started_s = 0.0
+
+        command = controller.step(
+            observation(
+                "左侧车道超车",
+                gap=None,
+                x=40.0,
+                timestamp=1.0,
+            )
+        )
+
+        self.assertAlmostEqual(command.throttle, 0.025)
+        self.assertTrue(command.right_blinker_on)
 
     def test_parking_scene_uses_target_point_and_parks(self):
         controller = self.make_controller()
@@ -249,6 +363,51 @@ class ScenePolicyTests(unittest.TestCase):
 
         self.assertEqual(command.gear, "P")
         self.assertEqual(command.brake, 1.0)
+
+    def test_parking_route_extends_to_target_point(self):
+        follower = FixedCommandFollower(ControlCommand())
+        controller = SceneAwareController(follower)
+        controller.reset(observation("上下坡驻车"))
+        target = Vec2(20.0, 8.0)
+
+        controller.step(
+            observation(
+                "上下坡驻车",
+                x=0.0,
+                target=target,
+                route=(Vec2(0.0, 0.0), Vec2(20.0, 0.0)),
+            )
+        )
+
+        self.assertEqual(follower.last_observation.route[-1], target)
+        self.assertEqual(len(follower.last_observation.route), 3)
+
+        controller.step(
+            observation(
+                "上下坡驻车",
+                x=19.0,
+                y=7.8,
+                target=target,
+                route=(Vec2(0.0, 0.0), Vec2(20.0, 0.0)),
+            )
+        )
+
+        self.assertEqual(
+            follower.last_observation.route[:2],
+            (Vec2(19.0, 7.8), Vec2(20.0, 8.0)),
+        )
+        self.assertGreater(len(follower.last_observation.route), 2)
+
+    def test_t_junction_uses_corner_throttle_guard(self):
+        follower = FixedCommandFollower(
+            ControlCommand(throttle=0.2, steering=-0.4)
+        )
+        controller = SceneAwareController(follower)
+        controller.reset(observation("丁字路口通行"))
+
+        command = controller.step(observation("丁字路口通行"))
+
+        self.assertAlmostEqual(command.throttle, 0.025)
 
     def test_crossroad_stops_for_red_light(self):
         controller = self.make_controller()
