@@ -98,7 +98,7 @@ Additional development observations:
 | 辅路驶入、驶出 | 110.00 | Completed |
 | 复杂路况超车 | 210.00 | Full score; collision and road-edge penalties removed |
 | 上下坡驻车 | 210.00 | Full score; reached target and remained in P |
-| 丁字路口通行 | 200.00 | One acceleration warning remained |
+| 丁字路口通行 | 200.00 | One acceleration warning remained; no other penalties |
 | 十字路口通行 | 200.00 | Two acceleration warnings remained; no red-light or edge penalty |
 | 无保护左转 | 210.00 | Full score; existing unprotected-left policy retained |
 | 有行人右转 | Pending UI test | Yields to pedestrians near the route and obeys the right-turn signal |
@@ -211,6 +211,8 @@ so `total_reward` in the terminal remains an internal placeholder.
   measured while steering remained at full lock.
 - Limit normal T-junction throttle to 0.01; the remaining warning followed a
   0.017 throttle pulse that produced 5.22 m/s^2.
+- Lower the T-junction normal throttle cap to 0.005; a 0.01 pulse still produced
+  8.91 m/s^2 at approximately 26 s.
 - Use the stop-line distance and green remaining time to begin braking before a
   signal changes, rather than reacting only after it turns red.
 - Use a 1.0 m/s^2 green-light braking profile without an artificial safety
@@ -221,6 +223,8 @@ so `total_reward` in the terminal remains an internal placeholder.
   center before that buffer is crossed.
 - Cap throttle after a signal hold to 0.005 until the vehicle reaches 2.5 m/s,
   preventing the observed green-light launch acceleration spike.
+- Limit ordinary crossroad throttle to 0.02; the first warning occurred when
+  signal resume raised throttle to 0.06 without a full stop.
 - Added a separate, lower-speed profile for complex-road overtaking.
 - Added structured obstacle observations, including kind, pose, dimensions,
   velocity, and extra SDK information.
