@@ -1,11 +1,12 @@
 # Project Progress
 
-Last updated: 2026-12-04
+Last updated: 2026-12-05
 
 ## Branch and Release State
 
-- Development branch: `feature/scenes-10-19`
+- Development branch: `feature/scenes-20-27`
 - Stable first-nine branch: `feature/foundation` at `5211ee8`
+- Scenes 10-19 branch: `feature/scenes-10-19` at `c67a6b7`
 - Last tested release tag: `v0.2.0-six-scenes`
 - Integration branch: `main`
 - Merge policy: do not merge into `main` unless explicitly requested.
@@ -33,14 +34,26 @@ next simulator regression:
 13. 左侧车道超车
 14. 辅路驶入、驶出
 
-Scenes 15-19 are implemented on the same branch and require first-run UI
-validation:
+Scenes 15-19 are implemented on `feature/scenes-10-19` and require first-run
+UI validation:
 
 15. 复杂路况超车
 16. 上下坡驻车
 17. 丁字路口通行
 18. 十字路口通行
 19. 无保护左转
+
+Scenes 20-27 are implemented on `feature/scenes-20-27`; they have passed code
+and unit-test review but have not yet been run in the SmartCar UI:
+
+20. 有行人右转
+21. 垂直车道泊车
+22. 平行车道泊车
+23. 异形车道泊车
+24. 斜坡泊车
+25. 绿灯禁行
+26. 车辆汇入
+27. 车辆切出
 
 The entry point supports several scenes in one process:
 
@@ -82,6 +95,14 @@ Additional development observations:
 | 丁字路口通行 | Pending UI test | Uses straight traffic-light state and intersection braking |
 | 十字路口通行 | Pending UI test | Uses straight traffic-light state and intersection braking |
 | 无保护左转 | Pending UI test | Uses left-turn light state, left signal, and reduced turn speed |
+| 有行人右转 | Pending UI test | Yields to pedestrians near the route and obeys the right-turn signal |
+| 垂直车道泊车 | Pending UI test | Uses the platform endpoint or parking-slot center |
+| 平行车道泊车 | Pending UI test | Uses the platform endpoint or parking-slot center |
+| 异形车道泊车 | Pending UI test | Uses the platform endpoint or parking-slot center |
+| 斜坡泊车 | Pending UI test | Uses the platform endpoint or parking-slot center |
+| 绿灯禁行 | Pending UI test | Holds before a green light while the intersection is blocked |
+| 车辆汇入 | Pending UI test | Follows the route and signals the route turn direction |
+| 车辆切出 | Pending UI test | Follows the route and signals the route turn direction |
 
 Official scoring is shown in the SmartCar UI. The SDK does not return the score,
 so `total_reward` in the terminal remains an internal placeholder.
@@ -149,11 +170,21 @@ so `total_reward` in the terminal remains an internal placeholder.
 - Added a parking policy that treats the scene endpoint as the stopping target
   and selects park gear only after reaching it at low speed.
 - Added a separate, lower-speed profile for complex-road overtaking.
+- Added structured obstacle observations, including kind, pose, dimensions,
+  velocity, and extra SDK information.
+- Attached each traffic light to the stop-line center of its matching road.
+- Added an isolated post-19 scene controller so scenes 1-19 retain their
+  existing policy path.
+- Added pedestrian yielding and right-turn signal handling for scene 20.
+- Added endpoint and parking-slot stopping for scenes 21-24.
+- Added blocked-intersection holding for scene 25 and route-turn signaling for
+  scenes 26-27.
 
 ## Files to Review Next
 
 - `src/aic_drive/control/pure_pursuit.py`
 - `src/aic_drive/control/scene_policy.py`
+- `src/aic_drive/control/post19_scene_policy.py`
 - `src/aic_drive/control/safety.py`
 - `src/aic_drive/adapters/metacar.py`
 - `src/aic_drive/__main__.py`
@@ -165,9 +196,8 @@ Do not start a UI or simulator test until all of the following are true:
 
 1. `python -m unittest discover -s tests -v` passes.
 2. `python -m compileall -q src tests` passes.
-3. New controller outputs have been replayed against the latest recorded
-   runs and checked for periodic throttle pulses, brake saturation, and turn
-   steering direction.
+3. Controllers with existing recordings have been replayed and checked for
+   periodic throttle pulses, brake saturation, and turn steering direction.
 4. The target-point mapping and scene-specific stop conditions have been
    reviewed against the SDK field definitions.
 5. Only after the audit is complete, run scenes from a clean SmartCar
@@ -175,11 +205,11 @@ Do not start a UI or simulator test until all of the following are true:
 
 ## Next Test Session
 
-Run scenes again after closing any old SmartCar window:
+Run scenes 20-27 one at a time after closing any old SmartCar window:
 
 ```text
-车辆直行 → 车辆停止 → 车辆跟随 → 车辆紧急停止 → 直角转弯 → U型弯
-→ 连续转弯 → 环形转弯 → 匝道行驶
+有行人右转 → 垂直车道泊车 → 平行车道泊车 → 异形车道泊车
+→ 斜坡泊车 → 绿灯禁行 → 车辆汇入 → 车辆切出
 ```
 
 Capture:
@@ -194,8 +224,9 @@ Git. They can be analyzed directly from the workspace.
 ## Immediate Next Actions
 
 1. Keep scenes 1-9 protected on `feature/foundation`.
-2. UI-test scenes 10-14 on `feature/scenes-10-19`.
-3. Re-test scenes 12 and 13 in SmartCar after the oscillation and overtake fixes.
-4. Run first UI tests for scenes 15-19 and collect their route/telemetry records.
-5. Re-run the full regression only after another code audit.
+2. Keep scenes 10-19 protected on `feature/scenes-10-19`.
+3. UI-test scenes 20-27 one at a time and collect route/telemetry records.
+4. Adjust scene-specific parameters only from recorded failures; do not alter
+   the confirmed 1-19 policy paths.
+5. Re-run the full regression after each parameter change.
 

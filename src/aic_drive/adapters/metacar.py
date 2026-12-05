@@ -8,6 +8,7 @@ from aic_drive.domain import (
     ControlCommand,
     EgoState,
     Observation,
+    ObstacleObservation,
     Pose2D,
     StepResult,
     TrafficLightObservation,
@@ -19,6 +20,26 @@ _GEAR_ATTRIBUTES = {
     "D": "DRIVE",
     "R": "REVERSE",
     "P": "PARKING",
+}
+
+_OBSTACLE_KIND_BY_VALUE = {
+    4: "PEDESTRIAN",
+    6: "CAR",
+    7: "STATIC",
+    8: "BICYCLE",
+    12: "ROAD_MARK",
+    13: "TRAFFIC_SIGN",
+    15: "TRAFFIC_LIGHT",
+    17: "RIDER",
+    18: "TRUCK",
+    19: "BUS",
+    20: "SPECIAL_VEHICLE",
+    21: "MOTORCYCLE",
+    22: "DYNAMIC",
+    26: "SPEED_LIMIT_SIGN",
+    27: "BICYCLE_STATIC",
+    29: "ROAD_OBSTACLE",
+    30: "PARKING_SLOT",
 }
 
 
@@ -102,14 +123,56 @@ def _forward_obstacle_distances(
     return nearest_clearance, forward[1], forward[2]
 
 
-def _traffic_lights(sim_car_msg: Any) -> tuple[TrafficLightObservation, ...]:
+def _obstacle_kind(obstacle: Any) -> str:
+    obstacle_type = getattr(obstacle, "type", None)
+    enum_name = getattr(obstacle_type, "name", None)
+    if enum_name is not None:
+        return str(enum_name).upper()
+    try:
+        return _OBSTACLE_KIND_BY_VALUE.get(
+            int(obstacle_type),
+            "UNKNOWN",
+        )
+    except (TypeError, ValueError):
+        return "UNKNOWN"
+
+
+def _obstacles(sim_car_msg: Any) -> tuple[ObstacleObservation, ...]:
+    obstacles: list[ObstacleObservation] = []
+    for obstacle in getattr(sim_car_msg, "obstacles", ()):
+        obstacles.append(
+            ObstacleObservation(
+                id=int(getattr(obstacle, "id", -1)),
+                kind=_obstacle_kind(obstacle),
+                position=Vec2(
+                    float(obstacle.pos_x),
+                    float(obstacle.pos_y),
+                ),
+                heading_rad=-radians(float(getattr(obstacle, "ori_z", 0.0))),
+                length_m=float(getattr(obstacle, "length", 0.0)),
+                width_m=float(getattr(obstacle, "width", 0.0)),
+                velocity_mps=Vec2(
+                    float(getattr(obstacle, "vel_x", 0.0)),
+                    float(getattr(obstacle, "vel_y", 0.0)),
+                ),
+                extra_info=str(getattr(obstacle, "extra_info", "") or ""),
+            )
+        )
+    return tuple(obstacles)
+
+
+def _traffic_lights(
+    sim_car_msg: Any,
+    stop_lines_by_road: dict[str, Vec2],
+) -> tuple[TrafficLightObservation, ...]:
     traffic_lights: list[TrafficLightObservation] = []
     for group in getattr(sim_car_msg, "traffic_light_groups", ()):
         for light in getattr(group, "traffic_lights", ()):
             position = getattr(light, "position")
+            road_id = str(getattr(light, "road_id", ""))
             traffic_lights.append(
                 TrafficLightObservation(
-                    road_id=str(getattr(light, "road_id", "")),
+                    road_id=road_id,
                     position=Vec2(
                         float(position.x),
                         float(position.y),
@@ -132,6 +195,7 @@ def _traffic_lights(sim_car_msg: Any) -> tuple[TrafficLightObservation, ...]:
                     right_remaining_s=float(
                         getattr(light, "right_remaining_time", 0.0)
                     ),
+                    stop_line=stop_lines_by_road.get(road_id),
                 )
             )
     return tuple(traffic_lights)
@@ -147,6 +211,19 @@ def _stop_sign_lines(static_data: Any) -> tuple[Vec2, ...]:
         for point in getattr(road, "stop_line", ()):
             stop_lines.append(Vec2(float(point.x), float(point.y)))
     return tuple(stop_lines)
+
+
+def _traffic_light_stop_lines(static_data: Any) -> dict[str, Vec2]:
+    stop_lines: dict[str, Vec2] = {}
+    for road in getattr(static_data, "roads", ()):
+        points = tuple(getattr(road, "stop_line", ()))
+        if not points:
+            continue
+        stop_lines[str(getattr(road, "id", ""))] = Vec2(
+            sum(float(point.x) for point in points) / len(points),
+            sum(float(point.y) for point in points) / len(points),
+        )
+    return stop_lines
 
 
 class MetacarAdapter:
@@ -179,6 +256,7 @@ class MetacarAdapter:
         self._done = False
         self._closed = False
         self._stop_sign_lines_cache: tuple[Vec2, ...] = ()
+        self._traffic_light_stop_lines_cache: dict[str, Vec2] = {}
 
     def reset(self) -> Observation:
         if self._closed:
@@ -190,6 +268,9 @@ class MetacarAdapter:
         self._connected = True
         self._static_data = self._api.get_scene_static_data()
         self._stop_sign_lines_cache = _stop_sign_lines(self._static_data)
+        self._traffic_light_stop_lines_cache = _traffic_light_stop_lines(
+            self._static_data
+        )
         self._stream = iter(self._api.main_loop())
         self._done = False
 
@@ -291,8 +372,12 @@ class MetacarAdapter:
             nearest_obstacle_distance_m=obstacle_clearance,
             forward_obstacle_center_distance_m=obstacle_center_distance,
             forward_obstacle_lateral_m=obstacle_lateral,
-            traffic_lights=_traffic_lights(sim_car_msg),
+            traffic_lights=_traffic_lights(
+                sim_car_msg,
+                self._traffic_light_stop_lines_cache,
+            ),
             stop_sign_lines=self._stop_sign_lines_cache,
+            obstacles=_obstacles(sim_car_msg),
             target_point=_target_point(sim_car_msg, self._static_data),
             metadata={
                 "adapter": "metacar",

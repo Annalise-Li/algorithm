@@ -168,6 +168,73 @@ class MetacarAdapterTests(unittest.TestCase):
         self.assertEqual(observation.traffic_lights[0].straight_state, "RED")
         self.assertEqual(observation.traffic_lights[0].left_state, "GREEN")
 
+    def test_traffic_light_uses_matching_road_stop_line(self):
+        light = SimpleNamespace(
+            road_id="road-2",
+            position=SimpleNamespace(x=20.0, y=0.0),
+            straight_state=SimpleNamespace(name="GREEN"),
+            left_state=SimpleNamespace(name="RED"),
+            right_state=SimpleNamespace(name="RED"),
+            straight_remaining_time=8.0,
+            left_remaining_time=0.0,
+            right_remaining_time=0.0,
+        )
+        group = SimpleNamespace(traffic_lights=[light])
+        roads = [
+            SimpleNamespace(
+                id="road-1",
+                traffic_sign_type=SimpleNamespace(name="NO_SIGN"),
+                stop_line=[SimpleNamespace(x=10.0, y=0.0)],
+            ),
+            SimpleNamespace(
+                id="road-2",
+                traffic_sign_type=SimpleNamespace(name="NO_SIGN"),
+                stop_line=[
+                    SimpleNamespace(x=18.0, y=2.0),
+                    SimpleNamespace(x=18.0, y=-2.0),
+                ],
+            ),
+        ]
+        api = FakeSceneAPI(
+            [_message(traffic_light_groups=[group])],
+            roads=roads,
+        )
+        adapter = MetacarAdapter(api, control_builder=lambda command: command)
+
+        observation = adapter.reset()
+
+        stop_line = observation.traffic_lights[0].stop_line
+        self.assertIsNotNone(stop_line)
+        self.assertAlmostEqual(stop_line.x, 18.0)
+        self.assertAlmostEqual(stop_line.y, 0.0)
+
+    def test_structured_obstacle_observation_is_exposed(self):
+        obstacle = SimpleNamespace(
+            id=7,
+            type=SimpleNamespace(name="PEDESTRIAN"),
+            pos_x=10.0,
+            pos_y=1.0,
+            ori_z=90.0,
+            length=1.0,
+            width=0.8,
+            vel_x=0.5,
+            vel_y=0.0,
+            extra_info="crossing",
+        )
+        api = FakeSceneAPI([_message(obstacles=[obstacle])])
+        adapter = MetacarAdapter(api, control_builder=lambda command: command)
+
+        observation = adapter.reset()
+
+        self.assertEqual(len(observation.obstacles), 1)
+        mapped = observation.obstacles[0]
+        self.assertEqual(mapped.id, 7)
+        self.assertEqual(mapped.kind, "PEDESTRIAN")
+        self.assertAlmostEqual(mapped.heading_rad, -radians(90.0))
+        self.assertAlmostEqual(mapped.velocity_mps.x, 0.5)
+        self.assertAlmostEqual(mapped.speed_mps, 0.5)
+        self.assertEqual(mapped.extra_info, "crossing")
+
     def test_stop_sign_stop_lines_are_exposed(self):
         road = SimpleNamespace(
             traffic_sign_type=SimpleNamespace(name="STOP_SIGN"),

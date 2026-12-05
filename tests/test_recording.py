@@ -7,6 +7,7 @@ from aic_drive.domain import (
     ControlCommand,
     EgoState,
     Observation,
+    ObstacleObservation,
     Pose2D,
     StepResult,
     TrafficLightObservation,
@@ -31,9 +32,22 @@ class RecordingTests(unittest.TestCase):
                     left_state="GREEN",
                     right_state="YELLOW",
                     straight_remaining_s=8.0,
+                    stop_line=Vec2(18.0, 0.0),
                 ),
             ),
             stop_sign_lines=(Vec2(15.0, 0.0),),
+            obstacles=(
+                ObstacleObservation(
+                    id=3,
+                    kind="PEDESTRIAN",
+                    position=Vec2(12.0, 1.0),
+                    heading_rad=0.5,
+                    length_m=1.0,
+                    width_m=0.8,
+                    velocity_mps=Vec2(0.4, 0.0),
+                    extra_info="crossing",
+                ),
+            ),
         )
 
         restored = Observation.from_dict(observation.to_dict())
