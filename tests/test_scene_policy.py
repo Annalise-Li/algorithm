@@ -146,7 +146,7 @@ class ScenePolicyTests(unittest.TestCase):
         self.assertEqual(controller._scene_speed("无保护左转"), 3.2)
 
     def test_roundabout_caps_throttle_when_steering_is_high(self):
-        for steering, expected_throttle in ((0.2, 0.4), (0.8, 0.025)):
+        for steering, expected_throttle in ((0.2, 0.4), (0.34, 0.025)):
             with self.subTest(steering=steering):
                 follower = FixedCommandFollower(
                     ControlCommand(throttle=0.4, steering=steering)

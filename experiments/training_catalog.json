@@ -238,13 +238,15 @@
       "risk_tags": ["acceleration_limit", "steering_oscillation", "tracking_error"],
       "run_ids": [
         "20261205T021743Z-11528",
-        "20261205T022703Z-16964"
+        "20261205T022703Z-16964",
+        "20261205T023134Z-14652"
       ],
       "static_scene_snapshots": [
         "records/20261205T021743Z-11528/scene_static.json",
-        "records/20261205T022703Z-16964/scene_static.json"
+        "records/20261205T022703Z-16964/scene_static.json",
+        "records/20261205T023134Z-14652/scene_static.json"
       ],
-      "notes": "Two consecutive 100-point runs had acceleration-limit warnings at roundabout entry and exit; no road-edge penalty."
+      "notes": "Three runs had acceleration-limit warnings at roundabout entry and exit; the latest run has one remaining entry warning."
     },
     {
       "number": 13,
@@ -518,6 +520,48 @@
     }
   ],
   "experiment_runs": [
+    {
+      "run_id": "20261205T023134Z-14652",
+      "scene_id": "s12_roundabout",
+      "purpose": "tuning",
+      "status": "completed",
+      "started_at_utc": "2026-12-05T02:31:34Z",
+      "git_branch": "feature/scenes-10-19",
+      "git_commit": "d747da0",
+      "config_hash": "9E05CA94000BA442D94F4496E0FB9332D294145529B3640E0CADD02072193282",
+      "sdk_version": "0.4.0",
+      "command": "$env:PYTHONPATH='src'; .\\.venv\\Scripts\\python.exe -m aic_drive --adapter metacar --sessions 1",
+      "score": null,
+      "success": false,
+      "penalties": ["acceleration_limit: 1 UI warning"],
+      "metrics": {
+        "duration_s": 97.9142761,
+        "max_speed_mps": 5.142,
+        "max_abs_acceleration_mps2": 18.11882227655202,
+        "minimum_obstacle_distance_m": null,
+        "final_stop_error_m": null,
+        "collision_count": 0,
+        "red_light_violation_count": 0,
+        "road_edge_penalty_count": 0,
+        "timeout": false
+      },
+      "artifacts": {
+        "run_dir": "records/20261205T023134Z-14652/",
+        "scene_static_path": "records/20261205T023134Z-14652/scene_static.json",
+        "score_screenshot_path": "records/20261205T023134Z-14652/score.png",
+        "video_path": "",
+        "notes_path": "records/20261205T023134Z-14652/notes.md"
+      },
+      "changes": [
+        {
+          "parameter": "roundabout_steering_max_throttle",
+          "old_value": 0.08,
+          "new_value": 0.025,
+          "reason": "Remove the repeated speed jumps observed with the previous cap."
+        }
+      ],
+      "notes": "The throttle cap removed the exit warning. One entry warning remained when steering fell just below 0.35 and throttle jumped from 0.025 to 0.133."
+    },
     {
       "run_id": "20261205T022703Z-16964",
       "scene_id": "s12_roundabout",
