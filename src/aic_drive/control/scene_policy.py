@@ -130,6 +130,7 @@ class ScenePolicyConfig:
     parking_stop_tolerance_m: float = 0.25
     parking_stop_speed_mps: float = 0.20
     parking_terminal_approach_m: float = 2.0
+    slope_parking_stop_compensation_m: float = 0.4
     intersection_max_brake: float = 0.40
     traffic_light_slowdown_m: float = 30.0
     traffic_light_stop_m: float = 6.0
@@ -423,11 +424,13 @@ class SceneAwareController:
                         target_speed = 0.0
                         hold_for_intersection = True
 
-        stop_point = (
-            observation.target_point
-            if "车辆停止" in scene_name or is_parking
-            else None
-        )
+        if "车辆停止" in scene_name or is_parking:
+            stop_point = self._parking_stop_point(
+                observation,
+                observation.target_point,
+            )
+        else:
+            stop_point = None
         if (
             "u型弯" in normalized_scene_name
             or "u 型弯" in normalized_scene_name
@@ -713,6 +716,27 @@ class SceneAwareController:
         if route[-1].distance_to(target) <= 1e-6:
             return route
         return (*route, target)
+
+    def _parking_stop_point(
+        self,
+        observation: Observation,
+        target: Vec2 | None,
+    ) -> Vec2 | None:
+        if target is None or "上下坡驻车" not in str(
+            observation.metadata.get("scene_name", "")
+        ):
+            return target
+        pose = observation.ego.pose
+        dx = target.x - pose.x
+        dy = target.y - pose.y
+        distance = sqrt(dx * dx + dy * dy)
+        if distance <= 1e-6:
+            return target
+        compensation = self.config.slope_parking_stop_compensation_m
+        return Vec2(
+            target.x + dx / distance * compensation,
+            target.y + dy / distance * compensation,
+        )
 
     def _nearest_stop_sign_line(
         self,

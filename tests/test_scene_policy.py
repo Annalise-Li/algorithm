@@ -396,7 +396,7 @@ class ScenePolicyTests(unittest.TestCase):
     def test_parking_scene_uses_target_point_and_parks(self):
         controller = self.make_controller()
 
-        command = controller.step(
+        before_compensated_target = controller.step(
             observation(
                 "上下坡驻车",
                 x=19.95,
@@ -404,7 +404,16 @@ class ScenePolicyTests(unittest.TestCase):
                 target=Vec2(20.0, 0.0),
             )
         )
+        command = controller.step(
+            observation(
+                "上下坡驻车",
+                x=20.17,
+                speed=0.05,
+                target=Vec2(20.0, 0.0),
+            )
+        )
 
+        self.assertEqual(before_compensated_target.gear, "D")
         self.assertEqual(command.gear, "P")
         self.assertEqual(command.brake, 1.0)
 
@@ -441,6 +450,21 @@ class ScenePolicyTests(unittest.TestCase):
             (Vec2(19.0, 7.8), Vec2(20.0, 8.0)),
         )
         self.assertGreater(len(follower.last_observation.route), 2)
+
+    def test_slope_parking_compensates_for_short_stop(self):
+        controller = self.make_controller()
+        target = Vec2(0.0, -80.0)
+        obs = observation(
+            "上下坡驻车",
+            x=0.0,
+            y=-79.6,
+            target=target,
+        )
+
+        stop_point = controller._parking_stop_point(obs, target)
+
+        self.assertIsNotNone(stop_point)
+        self.assertAlmostEqual(stop_point.y, -80.4)
 
     def test_t_junction_uses_corner_throttle_guard(self):
         follower = FixedCommandFollower(

@@ -315,7 +315,7 @@ class MetacarAdapter:
         if self._closed:
             return
 
-        if self._connected and not self._done:
+        if self._connected:
             try:
                 self._api.set_vehicle_control(
                     self._control_builder(ControlCommand(brake=1.0, gear="P"))

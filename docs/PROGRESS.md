@@ -97,7 +97,7 @@ Additional development observations:
 | 左侧车道超车 | 110.00 | Full score; no collision or acceleration warning |
 | 辅路驶入、驶出 | 110.00 | Completed |
 | 复杂路况超车 | 158.72 | One collision during the second lane change and one road-edge penalty during return |
-| 上下坡驻车 | Pending UI test | Uses the authoritative scene endpoint and parks in P |
+| 上下坡驻车 | 194.41 | Acceleration and parking-position penalties; vehicle rolled backward after completion |
 | 丁字路口通行 | Pending UI test | Uses straight traffic-light state and intersection braking |
 | 十字路口通行 | Pending UI test | Uses straight traffic-light state and intersection braking |
 | 无保护左转 | Pending UI test | Uses left-turn light state, left signal, and reduced turn speed |
@@ -194,6 +194,8 @@ so `total_reward` in the terminal remains an internal placeholder.
   and selects park gear only after reaching it at low speed.
 - Extend the parking control route to the authoritative target point when the
   navigation route ends short of it.
+- Compensate for the measured 0.4 m uphill-parking shortfall and send a final
+  park command when the adapter closes after scene completion.
 - Reuse the roundabout steering-throttle hysteresis for T-junctions so full
   steering cannot continue building speed through the turn.
 - Added a separate, lower-speed profile for complex-road overtaking.

@@ -124,6 +124,17 @@ class MetacarAdapterTests(unittest.TestCase):
         self.assertEqual(api.controls[0].gear, "P")
         self.assertEqual(api.controls[0].brake, 1.0)
 
+    def test_close_sends_parking_control_after_scene_finishes(self):
+        api = FakeSceneAPI([_message()])
+        adapter = MetacarAdapter(api, control_builder=lambda command: command)
+        adapter.reset()
+        adapter.step(ControlCommand())
+
+        adapter.close()
+
+        self.assertEqual(api.controls[-1].gear, "P")
+        self.assertEqual(api.controls[-1].brake, 1.0)
+
     def test_heading_is_converted_from_degrees_to_radians(self):
         api = FakeSceneAPI([_message(heading_degrees=90.0)])
         adapter = MetacarAdapter(api, control_builder=lambda command: command)
