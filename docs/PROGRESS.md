@@ -142,7 +142,7 @@ so `total_reward` in the terminal remains an internal placeholder.
 - Removed roundabout cross-track steering feedback, increased its cruise speed,
   and retained smooth pure-pursuit steering. Replay simulation showed zero
   steering direction reversals and approximately 0.93 m maximum path deviation.
-- Capped roundabout throttle at 0.08 while absolute steering remains at least
+- Capped roundabout throttle at 0.025 while absolute steering remains at least
   0.35, preventing throttle jumps at the entry and exit when curvature
   temporarily falls below the prediction threshold.
 - Triggered left overtaking from 30 m behind the lead car, expanded overtaking

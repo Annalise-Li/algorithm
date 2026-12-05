@@ -108,7 +108,7 @@ class ScenePolicyConfig:
     roundabout_throttle_speed_gain_per_mps: float = 0.12
     roundabout_max_throttle: float = 0.40
     roundabout_steering_throttle_threshold: float = 0.35
-    roundabout_steering_max_throttle: float = 0.08
+    roundabout_steering_max_throttle: float = 0.025
     parking_cross_track_gain_per_m: float = 1.0
     t_junction_cross_track_gain_per_m: float = 3.0
     intersection_cross_track_gain_per_m: float = 2.0
