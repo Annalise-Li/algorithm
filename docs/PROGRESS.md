@@ -98,8 +98,8 @@ Additional development observations:
 | 辅路驶入、驶出 | 110.00 | Completed |
 | 复杂路况超车 | 210.00 | Full score; collision and road-edge penalties removed |
 | 上下坡驻车 | 210.00 | Full score; reached target and remained in P |
-| 丁字路口通行 | No score captured | Completed turn; three acceleration-limit warnings remained |
-| 十字路口通行 | No score captured | No red-light or edge penalty; two acceleration warnings remained |
+| 丁字路口通行 | 200.00 | One acceleration warning remained |
+| 十字路口通行 | 200.00 | Two acceleration warnings remained; no red-light or edge penalty |
 | 无保护左转 | 210.00 | Full score; existing unprotected-left policy retained |
 | 有行人右转 | Pending UI test | Yields to pedestrians near the route and obeys the right-turn signal |
 | 垂直车道泊车 | Pending UI test | Reuses the shared parking route and stop profile |
@@ -209,6 +209,8 @@ so `total_reward` in the terminal remains an internal placeholder.
   active; the failed vehicle stopped at zero speed in the middle of the turn.
 - Limit T-junction steering command to 0.8; repeated acceleration spikes were
   measured while steering remained at full lock.
+- Limit normal T-junction throttle to 0.01; the remaining warning followed a
+  0.017 throttle pulse that produced 5.22 m/s^2.
 - Use the stop-line distance and green remaining time to begin braking before a
   signal changes, rather than reacting only after it turns red.
 - Use a 1.0 m/s^2 green-light braking profile without an artificial safety
@@ -217,7 +219,7 @@ so `total_reward` in the terminal remains an internal placeholder.
   instead of replacing it with the 0.08 holding brake.
 - Reserve 2.5 m before the stop line for the vehicle body and stop the vehicle
   center before that buffer is crossed.
-- Cap throttle after a signal hold to 0.005 until the vehicle reaches 0.8 m/s,
+- Cap throttle after a signal hold to 0.005 until the vehicle reaches 2.5 m/s,
   preventing the observed green-light launch acceleration spike.
 - Added a separate, lower-speed profile for complex-road overtaking.
 - Added structured obstacle observations, including kind, pose, dimensions,

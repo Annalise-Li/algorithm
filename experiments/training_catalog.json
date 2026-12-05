@@ -354,8 +354,8 @@
       "base_score": 200,
       "max_score": 210,
       "split": "train",
-      "status": "retest_required",
-      "latest_score": null,
+      "status": "partial_score_observed",
+      "latest_score": 200.0,
       "confirmed_full_score_runs": 0,
       "training_ready": false,
       "required_capabilities": ["stop_sign", "junction_negotiation"],
@@ -364,15 +364,17 @@
         "20261205T075612Z-27620",
         "20261205T081426Z-15104",
         "20261205T081548Z-15104",
-        "20261205T082628Z-23720"
+        "20261205T082628Z-23720",
+        "20261205T123159Z-29336"
       ],
       "static_scene_snapshots": [
         "records/20261205T075612Z-27620/scene_static.json",
         "records/20261205T081426Z-15104/scene_static.json",
         "records/20261205T081548Z-15104/scene_static.json",
-        "records/20261205T082628Z-23720/scene_static.json"
+        "records/20261205T082628Z-23720/scene_static.json",
+        "records/20261205T123159Z-29336/scene_static.json"
       ],
-      "notes": "Latest run completed the turn but produced three acceleration-limit warnings; no collision, deadlock, or road-edge issue remained."
+      "notes": "Latest run scored 200 with one acceleration warning; no collision, deadlock, or road-edge issue remained."
     },
     {
       "number": 18,
@@ -382,8 +384,8 @@
       "base_score": 200,
       "max_score": 210,
       "split": "train",
-      "status": "retest_required",
-      "latest_score": null,
+      "status": "partial_score_observed",
+      "latest_score": 200.0,
       "confirmed_full_score_runs": 0,
       "training_ready": false,
       "required_capabilities": ["traffic_light", "junction_negotiation"],
@@ -391,14 +393,16 @@
       "run_ids": [
         "20261205T080057Z-27620",
         "20261205T081700Z-15104",
-        "20261205T082725Z-23720"
+        "20261205T082725Z-23720",
+        "20261205T123252Z-29336"
       ],
       "static_scene_snapshots": [
         "records/20261205T080057Z-27620/scene_static.json",
         "records/20261205T081700Z-15104/scene_static.json",
-        "records/20261205T082725Z-23720/scene_static.json"
+        "records/20261205T082725Z-23720/scene_static.json",
+        "records/20261205T123252Z-29336/scene_static.json"
       ],
-      "notes": "Latest run stayed behind the stop line with no red-light penalty; two acceleration warnings remained."
+      "notes": "Latest run scored 200 with two acceleration warnings; no red-light, collision, or road-edge penalty remained."
     },
     {
       "number": 19,
@@ -564,6 +568,114 @@
     }
   ],
   "experiment_runs": [
+    {
+      "run_id": "20261205T123252Z-29336",
+      "scene_id": "s18_crossroad",
+      "purpose": "tuning",
+      "status": "completed",
+      "started_at_utc": "2026-12-05T12:32:52Z",
+      "git_branch": "feature/scenes-20-27",
+      "git_commit": "d942f2e",
+      "config_hash": "9E05CA94000BA442D94F4496E0FB9332D294145529B3640E0CADD02072193282",
+      "sdk_version": "0.4.0",
+      "command": "$env:PYTHONPATH='src'; .\\.venv\\Scripts\\python.exe -m aic_drive --adapter metacar --sessions 1",
+      "score": 200.0,
+      "success": false,
+      "penalties": ["acceleration_limit: 2 UI warnings"],
+      "metrics": {
+        "duration_s": 31.731,
+        "max_speed_mps": 4.408,
+        "max_abs_acceleration_mps2": 14.639398467116989,
+        "minimum_obstacle_distance_m": null,
+        "final_stop_error_m": null,
+        "collision_count": 0,
+        "red_light_violation_count": 0,
+        "road_edge_penalty_count": 0,
+        "timeout": false
+      },
+      "artifacts": {
+        "run_dir": "records/20261205T123252Z-29336/",
+        "scene_static_path": "records/20261205T123252Z-29336/scene_static.json",
+        "score_screenshot_path": "records/20261205T123252Z-29336/score.png",
+        "video_path": "",
+        "notes_path": "records/20261205T123252Z-29336/notes.md"
+      },
+      "changes": [
+        {
+          "parameter": "traffic_light_stop_m",
+          "old_value": 0.8,
+          "new_value": 2.5,
+          "reason": "Keep the whole vehicle body behind the stop line."
+        },
+        {
+          "parameter": "traffic_light_launch_max_throttle",
+          "old_value": 0.01,
+          "new_value": 0.005,
+          "reason": "Reduce the green-light launch acceleration spike."
+        },
+        {
+          "parameter": "traffic_light_launch_release_speed_mps",
+          "old_value": 0.8,
+          "new_value": 2.5,
+          "reason": "Keep the launch cap active until the vehicle has enough speed to avoid a throttle step acceleration spike."
+        }
+      ],
+      "notes": "Score 200. No red-light, collision, or road-edge penalty. Acceleration warnings occurred near green-light launch; the screenshot shows one hint and two acceleration warnings."
+    },
+    {
+      "run_id": "20261205T123159Z-29336",
+      "scene_id": "s17_t_junction",
+      "purpose": "tuning",
+      "status": "completed",
+      "started_at_utc": "2026-12-05T12:31:59Z",
+      "git_branch": "feature/scenes-20-27",
+      "git_commit": "d942f2e",
+      "config_hash": "9E05CA94000BA442D94F4496E0FB9332D294145529B3640E0CADD02072193282",
+      "sdk_version": "0.4.0",
+      "command": "$env:PYTHONPATH='src'; .\\.venv\\Scripts\\python.exe -m aic_drive --adapter metacar --sessions 1",
+      "score": 200.0,
+      "success": false,
+      "penalties": ["acceleration_limit: 1 UI warning"],
+      "metrics": {
+        "duration_s": 32.575,
+        "max_speed_mps": 2.338,
+        "max_abs_acceleration_mps2": 14.906437361470607,
+        "minimum_obstacle_distance_m": null,
+        "final_stop_error_m": null,
+        "collision_count": 0,
+        "red_light_violation_count": 0,
+        "road_edge_penalty_count": 0,
+        "timeout": false
+      },
+      "artifacts": {
+        "run_dir": "records/20261205T123159Z-29336/",
+        "scene_static_path": "records/20261205T123159Z-29336/scene_static.json",
+        "score_screenshot_path": "records/20261205T123159Z-29336/score.png",
+        "video_path": "",
+        "notes_path": "records/20261205T123159Z-29336/notes.md"
+      },
+      "changes": [
+        {
+          "parameter": "t_junction_max_steering",
+          "old_value": 1.0,
+          "new_value": 0.8,
+          "reason": "Reduce full-lock acceleration spikes during the turn."
+        },
+        {
+          "parameter": "t_junction_max_throttle",
+          "old_value": null,
+          "new_value": 0.01,
+          "reason": "The remaining warning followed a 0.017 throttle pulse at 25.82 s."
+        },
+        {
+          "parameter": "t_junction_creep_throttle",
+          "old_value": 0.01,
+          "new_value": 0.005,
+          "reason": "Keep the turn moving with a smaller low-speed input."
+        }
+      ],
+      "notes": "Score 200. One acceleration warning at approximately 25.82 s; no other penalties."
+    },
     {
       "run_id": "20261205T082725Z-23720",
       "scene_id": "s18_crossroad",
