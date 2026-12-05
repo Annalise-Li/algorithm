@@ -230,8 +230,8 @@
       "base_score": 100,
       "max_score": 110,
       "split": "train",
-      "status": "partial_score_observed",
-      "latest_score": 100.0,
+      "status": "full_score_observed",
+      "latest_score": 110.0,
       "confirmed_full_score_runs": 0,
       "training_ready": false,
       "required_capabilities": ["roundabout_tracking", "route_progress"],
@@ -268,13 +268,15 @@
       "risk_tags": ["collision", "early_return", "timeout", "road_edge"],
       "run_ids": [
         "20261205T025004Z-22340",
-        "20261205T025531Z-13668"
+        "20261205T025531Z-13668",
+        "20261205T025929Z-5424"
       ],
       "static_scene_snapshots": [
         "records/20261205T025004Z-22340/scene_static.json",
-        "records/20261205T025531Z-13668/scene_static.json"
+        "records/20261205T025531Z-13668/scene_static.json",
+        "records/20261205T025929Z-5424/scene_static.json"
       ],
-      "notes": "Latest run completed at 100 points without collision. One acceleration warning remains during the final lane merge."
+      "notes": "Reached 110 after capping throttle during the final lane merge. A second independent full-score confirmation is still required after code freeze."
     },
     {
       "number": 14,
@@ -530,6 +532,48 @@
     }
   ],
   "experiment_runs": [
+    {
+      "run_id": "20261205T025929Z-5424",
+      "scene_id": "s13_left_lane_overtake",
+      "purpose": "confirmation",
+      "status": "completed",
+      "started_at_utc": "2026-12-05T02:59:29Z",
+      "git_branch": "feature/scenes-10-19",
+      "git_commit": "2df5098",
+      "config_hash": "9E05CA94000BA442D94F4496E0FB9332D294145529B3640E0CADD02072193282",
+      "sdk_version": "0.4.0",
+      "command": "$env:PYTHONPATH='src'; .\\.venv\\Scripts\\python.exe -m aic_drive --adapter metacar --sessions 1",
+      "score": 110.0,
+      "success": true,
+      "penalties": [],
+      "metrics": {
+        "duration_s": 16.9516888,
+        "max_speed_mps": 4.92,
+        "max_abs_acceleration_mps2": 16.2000648002592,
+        "minimum_obstacle_distance_m": null,
+        "final_stop_error_m": null,
+        "collision_count": 0,
+        "red_light_violation_count": 0,
+        "road_edge_penalty_count": 0,
+        "timeout": false
+      },
+      "artifacts": {
+        "run_dir": "records/20261205T025929Z-5424/",
+        "scene_static_path": "records/20261205T025929Z-5424/scene_static.json",
+        "score_screenshot_path": "records/20261205T025929Z-5424/score.png",
+        "video_path": "",
+        "notes_path": "records/20261205T025929Z-5424/notes.md"
+      },
+      "changes": [
+        {
+          "parameter": "overtake_return_max_throttle",
+          "old_value": null,
+          "new_value": 0.025,
+          "reason": "Prevent acceleration spikes while steering during the final lane merge."
+        }
+      ],
+      "notes": "Full 110-point UI score with no acceleration warning or collision."
+    },
     {
       "run_id": "20261205T025531Z-13668",
       "scene_id": "s13_left_lane_overtake",
