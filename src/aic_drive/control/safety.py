@@ -13,6 +13,9 @@ def _clamp(value: float, lower: float, upper: float) -> float:
 class SafetyConfig:
     max_speed_mps: float = 8.33
     max_acceleration_mps2: float = 5.0
+    acceleration_soft_limit_mps2: float = 3.0
+    acceleration_hold_s: float = 0.5
+    throttle_rise_rate_per_s: float = 0.2
     max_steering_rate_per_s: float = 4.0
     obstacle_stop_distance_m: float = 0.5
     obstacle_slow_distance_m: float = 5.0
@@ -33,6 +36,9 @@ class SafetySupervisor:
 
     def reset(self) -> None:
         self._previous_steering = 0.0
+        self._previous_throttle = 0.0
+        self._previous_acceleration_mps2 = 0.0
+        self._acceleration_hold_until_s: float | None = None
 
     def apply(self, command: ControlCommand, observation: Observation, dt_s: float) -> SafetyDecision:
         reasons: list[str] = []
@@ -57,6 +63,38 @@ class SafetySupervisor:
 
         if abs(observation.ego.acceleration_mps2) > self.config.max_acceleration_mps2:
             reasons.append("acceleration_limit")
+
+        timestamp_s = observation.timestamp_s
+        acceleration = observation.ego.acceleration_mps2
+        predicted_acceleration = acceleration + max(
+            0.0,
+            acceleration - self._previous_acceleration_mps2,
+        )
+        if acceleration > self.config.acceleration_soft_limit_mps2:
+            reason = "acceleration_hold"
+            self._acceleration_hold_until_s = max(
+                timestamp_s + self.config.acceleration_hold_s,
+                self._acceleration_hold_until_s or timestamp_s,
+            )
+        elif predicted_acceleration > self.config.acceleration_soft_limit_mps2:
+            reason = "acceleration_preemptive_hold"
+            self._acceleration_hold_until_s = max(
+                timestamp_s + self.config.acceleration_hold_s,
+                self._acceleration_hold_until_s or timestamp_s,
+            )
+        else:
+            reason = ""
+        if (
+            self._acceleration_hold_until_s is not None
+            and timestamp_s < self._acceleration_hold_until_s
+        ):
+            throttle = 0.0
+            if reason:
+                reasons.append(reason)
+            else:
+                reasons.append("acceleration_hold")
+        elif self._acceleration_hold_until_s is not None:
+            self._acceleration_hold_until_s = None
 
         obstacle_distance = observation.nearest_obstacle_distance_m
         scene_name = str(observation.metadata.get("scene_name", ""))
@@ -94,6 +132,23 @@ class SafetySupervisor:
             brake = 1.0
             throttle = 0.0
 
+        if (
+            command.gear == "D"
+            and brake <= 1e-9
+            and throttle > self._previous_throttle
+        ):
+            max_rise = max(
+                0.0,
+                self.config.throttle_rise_rate_per_s * dt_s,
+            )
+            limited_throttle = min(
+                throttle,
+                self._previous_throttle + max_rise,
+            )
+            if limited_throttle < throttle:
+                reasons.append("throttle_rate_limited")
+            throttle = limited_throttle
+
         safe_command = ControlCommand(
             throttle=throttle,
             brake=brake,
@@ -106,5 +161,7 @@ class SafetySupervisor:
             headlights_on=command.headlights_on,
         )
         self._previous_steering = safe_command.steering
+        self._previous_throttle = safe_command.throttle
+        self._previous_acceleration_mps2 = acceleration
         return SafetyDecision(command=safe_command, reasons=tuple(reasons))
 
