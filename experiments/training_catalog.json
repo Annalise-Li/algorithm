@@ -340,15 +340,15 @@
       "base_score": 200,
       "max_score": 210,
       "split": "train",
-      "status": "pending_ui",
-      "latest_score": null,
+      "status": "partial_score_observed",
+      "latest_score": 180.0,
       "confirmed_full_score_runs": 0,
       "training_ready": false,
       "required_capabilities": ["stop_sign", "junction_negotiation"],
       "risk_tags": ["collision", "deadlock", "road_edge", "wrong_turn"],
-      "run_ids": [],
-      "static_scene_snapshots": [],
-      "notes": ""
+      "run_ids": ["20261205T075612Z-27620"],
+      "static_scene_snapshots": ["records/20261205T075612Z-27620/scene_static.json"],
+      "notes": "Turn overshoot produced one acceleration warning and one road-edge warning; lateral error reached 1.78 m at full steering."
     },
     {
       "number": 18,
@@ -532,6 +532,63 @@
     }
   ],
   "experiment_runs": [
+    {
+      "run_id": "20261205T075612Z-27620",
+      "scene_id": "s17_t_junction",
+      "purpose": "tuning",
+      "status": "failed",
+      "started_at_utc": "2026-12-05T08:00:32Z",
+      "git_branch": "feature/scenes-20-27",
+      "git_commit": "db13c25",
+      "config_hash": "9E05CA94000BA442D94F4496E0FB9332D294145529B3640E0CADD02072193282",
+      "sdk_version": "0.4.0",
+      "command": "$env:PYTHONPATH='src'; .\\.venv\\Scripts\\python.exe -m aic_drive --adapter metacar --sessions 1",
+      "score": 180.0,
+      "success": false,
+      "penalties": [
+        "acceleration_limit: 1 UI warning",
+        "road_edge: 1 UI warning"
+      ],
+      "metrics": {
+        "duration_s": 24.65872,
+        "max_speed_mps": 3.149,
+        "max_abs_acceleration_mps2": 14.608570025514483,
+        "minimum_obstacle_distance_m": null,
+        "final_stop_error_m": 1.9271753941974246,
+        "collision_count": 0,
+        "red_light_violation_count": 0,
+        "road_edge_penalty_count": 1,
+        "timeout": false
+      },
+      "artifacts": {
+        "run_dir": "records/20261205T075612Z-27620/",
+        "scene_static_path": "records/20261205T075612Z-27620/scene_static.json",
+        "score_screenshot_path": "records/20261205T075612Z-27620/score.png",
+        "video_path": "",
+        "notes_path": "records/20261205T075612Z-27620/notes.md"
+      },
+      "changes": [
+        {
+          "parameter": "t_junction_speed_mps",
+          "old_value": 3.2,
+          "new_value": 2.2,
+          "reason": "Reduce the observed 2.5 m/s overshoot speed through the right-angle turn."
+        },
+        {
+          "parameter": "t_junction_corner_max_throttle",
+          "old_value": null,
+          "new_value": 0.0,
+          "reason": "Do not add speed while steering remains at full lock."
+        },
+        {
+          "parameter": "t_junction_cross_track_gain_per_m",
+          "old_value": 3.0,
+          "new_value": 1.0,
+          "reason": "Prevent large lateral errors from saturating steering and reversing abruptly."
+        }
+      ],
+      "notes": "Acceleration exceeded the limit at 15.93 s with steering at -1.0. The lateral error subsequently reached 1.78 m and steering reversed to +1.0, producing the road-edge warning."
+    },
     {
       "run_id": "20261205T075025Z-27620",
       "scene_id": "s16_slope_parking",

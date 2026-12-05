@@ -144,7 +144,7 @@ class ScenePolicyTests(unittest.TestCase):
         self.assertEqual(controller._scene_speed("辅路驶入、驶出"), 4.5)
         self.assertEqual(controller._scene_speed("复杂路况超车"), 5.5)
         self.assertEqual(controller._scene_speed("上下坡驻车"), 3.5)
-        self.assertEqual(controller._scene_speed("丁字路口通行"), 3.2)
+        self.assertEqual(controller._scene_speed("丁字路口通行"), 2.2)
         self.assertEqual(controller._scene_speed("十字路口通行"), 4.5)
         self.assertEqual(controller._scene_speed("无保护左转"), 3.2)
 
@@ -475,7 +475,7 @@ class ScenePolicyTests(unittest.TestCase):
 
         command = controller.step(observation("丁字路口通行"))
 
-        self.assertAlmostEqual(command.throttle, 0.025)
+        self.assertAlmostEqual(command.throttle, 0.0)
 
     def test_crossroad_stops_for_red_light(self):
         controller = self.make_controller()

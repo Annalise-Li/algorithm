@@ -98,7 +98,7 @@ Additional development observations:
 | 辅路驶入、驶出 | 110.00 | Completed |
 | 复杂路况超车 | 158.72 | One collision during the second lane change and one road-edge penalty during return |
 | 上下坡驻车 | 194.41 | Acceleration and parking-position penalties; vehicle rolled backward after completion |
-| 丁字路口通行 | Pending UI test | Uses straight traffic-light state and intersection braking |
+| 丁字路口通行 | 180.00 | Turn overshoot caused acceleration and road-edge penalties |
 | 十字路口通行 | Pending UI test | Uses straight traffic-light state and intersection braking |
 | 无保护左转 | Pending UI test | Uses left-turn light state, left signal, and reduced turn speed |
 | 有行人右转 | Pending UI test | Yields to pedestrians near the route and obeys the right-turn signal |
@@ -198,6 +198,11 @@ so `total_reward` in the terminal remains an internal placeholder.
   park command when the adapter closes after scene completion.
 - Reuse the roundabout steering-throttle hysteresis for T-junctions so full
   steering cannot continue building speed through the turn.
+- Reduce the T-junction cruise speed to 2.2 m/s and hold zero throttle while
+  the steering guard is active; recorded edge warnings appeared after speed
+  rose to 2.5 m/s at full steering.
+- Reduce the T-junction cross-track gain from 3.0 to 1.0; the failed run had a
+  1.78 m lateral error, enough for the old gain alone to saturate steering.
 - Added a separate, lower-speed profile for complex-road overtaking.
 - Added structured obstacle observations, including kind, pose, dimensions,
   velocity, and extra SDK information.

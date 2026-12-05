@@ -58,7 +58,7 @@ class ScenePolicyConfig:
     overtake_speed_mps: float = 5.5
     complex_overtake_speed_mps: float = 5.5
     parking_speed_mps: float = 3.5
-    t_junction_speed_mps: float = 3.2
+    t_junction_speed_mps: float = 2.2
     crossroad_speed_mps: float = 4.5
     unprotected_left_speed_mps: float = 3.2
     auxiliary_road_speed_mps: float = 4.5
@@ -114,8 +114,9 @@ class ScenePolicyConfig:
     corner_steering_throttle_threshold: float = 0.30
     corner_steering_release_threshold: float = 0.10
     corner_steering_max_throttle: float = 0.025
+    t_junction_corner_max_throttle: float = 0.0
     parking_cross_track_gain_per_m: float = 1.0
-    t_junction_cross_track_gain_per_m: float = 3.0
+    t_junction_cross_track_gain_per_m: float = 1.0
     intersection_cross_track_gain_per_m: float = 2.0
     unprotected_left_cross_track_gain_per_m: float = 2.5
     intersection_max_lateral_acceleration_mps2: float = 4.0
@@ -643,11 +644,16 @@ class SceneAwareController:
         else:
             self._corner_steering_throttle_active = False
         if self._corner_steering_throttle_active:
+            corner_throttle_limit = (
+                self.config.t_junction_corner_max_throttle
+                if is_t_junction
+                else self.config.corner_steering_max_throttle
+            )
             command = replace(
                 command,
                 throttle=min(
                     command.throttle,
-                    self.config.corner_steering_max_throttle,
+                    corner_throttle_limit,
                 ),
             )
         if hold_for_intersection:
