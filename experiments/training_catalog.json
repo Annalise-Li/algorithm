@@ -200,9 +200,9 @@
       "training_ready": false,
       "required_capabilities": ["speed_limit", "acceleration_control"],
       "risk_tags": ["overspeed", "road_edge", "acceleration_limit"],
-      "run_ids": [],
-      "static_scene_snapshots": [],
-      "notes": "Completed without overspeed; acceleration bonus not yet observed."
+      "run_ids": ["20261205T030142Z-22972"],
+      "static_scene_snapshots": ["records/20261205T030142Z-22972/scene_static.json"],
+      "notes": "Reached 110 with no overspeed or acceleration warning. The full score is observed once and still requires independent confirmation after code freeze."
     },
     {
       "number": 11,
@@ -532,6 +532,41 @@
     }
   ],
   "experiment_runs": [
+    {
+      "run_id": "20261205T030142Z-22972",
+      "scene_id": "s10_speed_limit",
+      "purpose": "confirmation",
+      "status": "completed",
+      "started_at_utc": "2026-12-05T03:01:42Z",
+      "git_branch": "feature/scenes-10-19",
+      "git_commit": "189d8c2",
+      "config_hash": "9E05CA94000BA442D94F4496E0FB9332D294145529B3640E0CADD02072193282",
+      "sdk_version": "0.4.0",
+      "command": "$env:PYTHONPATH='src'; .\\.venv\\Scripts\\python.exe -m aic_drive --adapter metacar --sessions 1",
+      "score": 110.0,
+      "success": true,
+      "penalties": [],
+      "metrics": {
+        "duration_s": 19.7877789,
+        "max_speed_mps": 4.822,
+        "max_abs_acceleration_mps2": 17.340381488392747,
+        "minimum_obstacle_distance_m": null,
+        "final_stop_error_m": null,
+        "collision_count": 0,
+        "red_light_violation_count": 0,
+        "road_edge_penalty_count": 0,
+        "timeout": false
+      },
+      "artifacts": {
+        "run_dir": "records/20261205T030142Z-22972/",
+        "scene_static_path": "records/20261205T030142Z-22972/scene_static.json",
+        "score_screenshot_path": "records/20261205T030142Z-22972/score.png",
+        "video_path": "",
+        "notes_path": "records/20261205T030142Z-22972/notes.md"
+      },
+      "changes": [],
+      "notes": "Full 110-point score with no overspeed or acceleration warning."
+    },
     {
       "run_id": "20261205T025929Z-5424",
       "scene_id": "s13_left_lane_overtake",

@@ -78,7 +78,7 @@ Additional development observations:
 
 | Scene | Latest result | Notes |
 |---|---|---|
-| 限速行驶 | 100.00 | Completed in 19.57 s with no overspeed penalty |
+| 限速行驶 | 110.00 | Full score; no overspeed or acceleration warning |
 | 车辆变道 | 110.00 | Completed after bypassing the adjacent-lane cone stop |
 | 环岛驶入、驶出 | 110.00 | Full score; no acceleration or road-edge penalty |
 | 左侧车道超车 | 110.00 | Full score; no collision or acceleration warning |
