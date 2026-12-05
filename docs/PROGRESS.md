@@ -80,8 +80,8 @@ Additional development observations:
 |---|---|---|
 | 限速行驶 | 100.00 | Completed in 19.57 s with no overspeed penalty |
 | 车辆变道 | 110.00 | Completed after bypassing the adjacent-lane cone stop |
-| 环岛驶入、驶出 | 100.00 | Two acceleration-limit warnings; no road-edge penalty |
-| 左侧车道超车 | Retest required | Returned to the blocked lane too early and timed out behind the lead car |
+| 环岛驶入、驶出 | 110.00 | Full score; no acceleration or road-edge penalty |
+| 左侧车道超车 | Retest required | Hold left lane until the final 15 m; do not return when the lead leaves the sensing corridor |
 | 辅路驶入、驶出 | 110.00 | Completed |
 | 复杂路况超车 | Pending UI test | Uses the overtake state machine with a lower-speed profile |
 | 上下坡驻车 | Pending UI test | Uses the authoritative scene endpoint and parks in P |
@@ -149,7 +149,8 @@ so `total_reward` in the terminal remains an internal placeholder.
 - Triggered left overtaking from 30 m behind the lead car, expanded overtaking
   observation to 10 m laterally, and disabled route-end braking while passing.
 - Kept the overtaking lane active until the lead car disappears from the forward
-  corridor, preventing an early return into the blocked lane.
+  route remains, preventing an early return when the lead merely leaves the
+  forward sensing corridor during a lane change.
 - Added structured traffic-light observations from the MetaCar SDK, including
   straight, left, and right states plus remaining time.
 - Added intersection policies for T-junctions, crossroads, and unprotected left
@@ -205,7 +206,7 @@ Git. They can be analyzed directly from the workspace.
 
 1. Keep scenes 1-9 protected on `feature/foundation`.
 2. UI-test scenes 10-14 on `feature/scenes-10-19`.
-3. Re-test scene 12 after the high-steering throttle fix, then retest scene 13.
+3. Run the first single-scene UI test for scene 13, then test scenes 15-19.
 4. Run first UI tests for scenes 15-19 and collect their route/telemetry records.
 5. Re-run the full regression only after another code audit.
 

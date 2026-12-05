@@ -244,10 +244,14 @@ class SceneAwareController:
                     observation.timestamp_s - self._overtake_started_s,
                 )
                 lateral = observation.forward_obstacle_lateral_m
+                remaining_m = path_remaining_distance(
+                    observation.route,
+                    observation.ego.pose.position,
+                )
                 if (
                     self._overtake_return_started_s is None
                     and elapsed_s >= self.config.overtake_min_hold_s
-                    and gap is None
+                    and remaining_m <= self.config.overtake_merge_zone_m
                 ):
                     self._overtake_return_started_s = observation.timestamp_s
                 return_elapsed_s = (
@@ -258,10 +262,6 @@ class SceneAwareController:
                         observation.timestamp_s
                         - self._overtake_return_started_s,
                     )
-                )
-                remaining_m = path_remaining_distance(
-                    observation.route,
-                    observation.ego.pose.position,
                 )
                 lateral_offset = self._overtake_offset(
                     elapsed_s,

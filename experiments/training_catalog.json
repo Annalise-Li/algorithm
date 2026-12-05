@@ -194,8 +194,8 @@
       "base_score": 100,
       "max_score": 110,
       "split": "train",
-      "status": "partial_score_observed",
-      "latest_score": 100.0,
+      "status": "full_score_observed",
+      "latest_score": 110.0,
       "confirmed_full_score_runs": 0,
       "training_ready": false,
       "required_capabilities": ["speed_limit", "acceleration_control"],
@@ -240,15 +240,17 @@
         "20261205T021743Z-11528",
         "20261205T022703Z-16964",
         "20261205T023134Z-14652",
-        "20261205T023721Z-14792"
+        "20261205T023721Z-14792",
+        "20261205T024128Z-3512"
       ],
       "static_scene_snapshots": [
         "records/20261205T021743Z-11528/scene_static.json",
         "records/20261205T022703Z-16964/scene_static.json",
         "records/20261205T023134Z-14652/scene_static.json",
-        "records/20261205T023721Z-14792/scene_static.json"
+        "records/20261205T023721Z-14792/scene_static.json",
+        "records/20261205T024128Z-3512/scene_static.json"
       ],
-      "notes": "Four runs had acceleration-limit warnings at roundabout entry and exit; the latest run has one remaining entry warning caused by releasing the throttle cap too early."
+      "notes": "Reached 110 points with the roundabout steering-throttle hysteresis fix. A second independent full-score confirmation is still required after code freeze."
     },
     {
       "number": 13,
@@ -266,7 +268,7 @@
       "risk_tags": ["collision", "early_return", "timeout", "road_edge"],
       "run_ids": [],
       "static_scene_snapshots": [],
-      "notes": "Previous run returned too early and timed out behind the lead vehicle."
+      "notes": "Previous run returned early when the lead left the forward sensing corridor. Return now begins only within the final 15 m."
     },
     {
       "number": 14,
@@ -522,6 +524,48 @@
     }
   ],
   "experiment_runs": [
+    {
+      "run_id": "20261205T024128Z-3512",
+      "scene_id": "s12_roundabout",
+      "purpose": "confirmation",
+      "status": "completed",
+      "started_at_utc": "2026-12-05T02:41:28Z",
+      "git_branch": "feature/scenes-10-19",
+      "git_commit": "e219bd0",
+      "config_hash": "9E05CA94000BA442D94F4496E0FB9332D294145529B3640E0CADD02072193282",
+      "sdk_version": "0.4.0",
+      "command": "$env:PYTHONPATH='src'; .\\.venv\\Scripts\\python.exe -m aic_drive --adapter metacar --sessions 1",
+      "score": 110.0,
+      "success": true,
+      "penalties": [],
+      "metrics": {
+        "duration_s": 98.00407,
+        "max_speed_mps": 5.132,
+        "max_abs_acceleration_mps2": 20.18995962008076,
+        "minimum_obstacle_distance_m": null,
+        "final_stop_error_m": null,
+        "collision_count": 0,
+        "red_light_violation_count": 0,
+        "road_edge_penalty_count": 0,
+        "timeout": false
+      },
+      "artifacts": {
+        "run_dir": "records/20261205T024128Z-3512/",
+        "scene_static_path": "records/20261205T024128Z-3512/scene_static.json",
+        "score_screenshot_path": "records/20261205T024128Z-3512/score.png",
+        "video_path": "",
+        "notes_path": "records/20261205T024128Z-3512/notes.md"
+      },
+      "changes": [
+        {
+          "parameter": "roundabout_steering_release_threshold",
+          "old_value": null,
+          "new_value": 0.10,
+          "reason": "Keep the throttle cap active after steering enters at 0.30 until the vehicle has completed the unstable turn transition."
+        }
+      ],
+      "notes": "Full 110-point UI score with no acceleration warning. The vehicle completed the roundabout in 98.004 s."
+    },
     {
       "run_id": "20261205T023721Z-14792",
       "scene_id": "s12_roundabout",

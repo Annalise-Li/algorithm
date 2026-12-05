@@ -239,7 +239,7 @@ class ScenePolicyTests(unittest.TestCase):
 
         self.assertAlmostEqual(lane_offset, 6.0)
 
-    def test_overtake_holds_left_lane_until_lead_clear(self):
+    def test_overtake_does_not_return_when_lead_leaves_forward_corridor(self):
         controller = self.make_controller()
         controller.step(
             observation(
@@ -258,7 +258,7 @@ class ScenePolicyTests(unittest.TestCase):
             )
         )
         self.assertIsNone(controller._overtake_return_started_s)
-        clear = controller.step(
+        hidden_by_lane_change = controller.step(
             observation(
                 "左侧车道超车",
                 gap=None,
@@ -266,11 +266,23 @@ class ScenePolicyTests(unittest.TestCase):
                 timestamp=10.0,
             )
         )
+        self.assertIsNone(controller._overtake_return_started_s)
+        near_route_end = controller.step(
+            observation(
+                "左侧车道超车",
+                gap=8.0,
+                lateral=3.8,
+                x=40.0,
+                timestamp=11.0,
+            )
+        )
 
         self.assertFalse(still_blocked.left_blinker_on)
         self.assertFalse(still_blocked.right_blinker_on)
+        self.assertFalse(hidden_by_lane_change.left_blinker_on)
+        self.assertFalse(hidden_by_lane_change.right_blinker_on)
         self.assertIsNotNone(controller._overtake_return_started_s)
-        self.assertTrue(clear.right_blinker_on)
+        self.assertTrue(near_route_end.right_blinker_on)
 
     def test_overtake_scene_does_not_brake_for_route_end(self):
         controller = self.make_controller()
