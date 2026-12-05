@@ -166,6 +166,10 @@ so `total_reward` in the terminal remains an internal placeholder.
   automatic release, so non-signal T-junctions cannot deadlock indefinitely.
 - Added a parking policy that treats the scene endpoint as the stopping target
   and selects park gear only after reaching it at low speed.
+- Extend the parking control route to the authoritative target point when the
+  navigation route ends short of it.
+- Reuse the roundabout steering-throttle hysteresis for T-junctions so full
+  steering cannot continue building speed through the turn.
 - Added a separate, lower-speed profile for complex-road overtaking.
 
 ## Files to Review Next

@@ -17,6 +17,7 @@ from aic_drive.domain import (
 
 class FixedCommandFollower:
     config = PurePursuitConfig(max_speed_mps=8.33)
+    _route_progress_index = 0
 
     def __init__(self, command):
         self.command = command
@@ -25,6 +26,7 @@ class FixedCommandFollower:
         pass
 
     def step(self, observation, **kwargs):
+        self.last_observation = observation
         return self.command
 
 
@@ -32,6 +34,7 @@ def observation(
     scene_name,
     gap=None,
     x=0.0,
+    y=0.0,
     speed=0.0,
     target=None,
     lateral=None,
@@ -43,7 +46,7 @@ def observation(
     return Observation(
         timestamp_s=timestamp,
         ego=EgoState(
-            pose=Pose2D(x=x, y=0.0, heading_rad=0.0),
+            pose=Pose2D(x=x, y=y, heading_rad=0.0),
             speed_mps=speed,
         ),
         route=(
@@ -360,6 +363,51 @@ class ScenePolicyTests(unittest.TestCase):
 
         self.assertEqual(command.gear, "P")
         self.assertEqual(command.brake, 1.0)
+
+    def test_parking_route_extends_to_target_point(self):
+        follower = FixedCommandFollower(ControlCommand())
+        controller = SceneAwareController(follower)
+        controller.reset(observation("上下坡驻车"))
+        target = Vec2(20.0, 8.0)
+
+        controller.step(
+            observation(
+                "上下坡驻车",
+                x=0.0,
+                target=target,
+                route=(Vec2(0.0, 0.0), Vec2(20.0, 0.0)),
+            )
+        )
+
+        self.assertEqual(follower.last_observation.route[-1], target)
+        self.assertEqual(len(follower.last_observation.route), 3)
+
+        controller.step(
+            observation(
+                "上下坡驻车",
+                x=19.0,
+                y=7.8,
+                target=target,
+                route=(Vec2(0.0, 0.0), Vec2(20.0, 0.0)),
+            )
+        )
+
+        self.assertEqual(
+            follower.last_observation.route[:2],
+            (Vec2(19.0, 7.8), Vec2(20.0, 8.0)),
+        )
+        self.assertGreater(len(follower.last_observation.route), 2)
+
+    def test_t_junction_uses_corner_throttle_guard(self):
+        follower = FixedCommandFollower(
+            ControlCommand(throttle=0.2, steering=-0.4)
+        )
+        controller = SceneAwareController(follower)
+        controller.reset(observation("丁字路口通行"))
+
+        command = controller.step(observation("丁字路口通行"))
+
+        self.assertAlmostEqual(command.throttle, 0.025)
 
     def test_crossroad_stops_for_red_light(self):
         controller = self.make_controller()

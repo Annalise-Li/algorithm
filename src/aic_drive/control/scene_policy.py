@@ -108,9 +108,9 @@ class ScenePolicyConfig:
     auxiliary_road_max_brake: float = 0.15
     roundabout_throttle_speed_gain_per_mps: float = 0.12
     roundabout_max_throttle: float = 0.40
-    roundabout_steering_throttle_threshold: float = 0.30
-    roundabout_steering_release_threshold: float = 0.10
-    roundabout_steering_max_throttle: float = 0.025
+    corner_steering_throttle_threshold: float = 0.30
+    corner_steering_release_threshold: float = 0.10
+    corner_steering_max_throttle: float = 0.025
     parking_cross_track_gain_per_m: float = 1.0
     t_junction_cross_track_gain_per_m: float = 3.0
     intersection_cross_track_gain_per_m: float = 2.0
@@ -126,6 +126,7 @@ class ScenePolicyConfig:
     parking_route_end_decel_mps2: float = 1.2
     parking_stop_tolerance_m: float = 0.25
     parking_stop_speed_mps: float = 0.20
+    parking_terminal_approach_m: float = 2.0
     intersection_max_brake: float = 0.40
     traffic_light_slowdown_m: float = 30.0
     traffic_light_stop_m: float = 6.0
@@ -152,7 +153,7 @@ class SceneAwareController:
         self._overtake_started_s = 0.0
         self._overtake_return_started_s: float | None = None
         self._overtake_extra_lane_started_s: float | None = None
-        self._roundabout_steering_throttle_active = False
+        self._corner_steering_throttle_active = False
         self._active_stop_sign: Vec2 | None = None
         self._stop_sign_hold_started_s: float | None = None
         self._handled_stop_signs: set[Vec2] = set()
@@ -164,7 +165,7 @@ class SceneAwareController:
         self._overtake_started_s = 0.0
         self._overtake_return_started_s = None
         self._overtake_extra_lane_started_s = None
-        self._roundabout_steering_throttle_active = False
+        self._corner_steering_throttle_active = False
         self._active_stop_sign = None
         self._stop_sign_hold_started_s = None
         self._handled_stop_signs.clear()
@@ -231,6 +232,17 @@ class SceneAwareController:
             self.follower.config.max_speed_mps,
         )
         control_observation = observation
+        if is_parking and observation.target_point is not None:
+            parking_route = self._route_to_target(
+                observation.route,
+                observation.target_point,
+                observation.ego.pose.position,
+            )
+            if parking_route is not observation.route:
+                control_observation = replace(
+                    observation,
+                    route=parking_route,
+                )
         left_blinker_on = False
         right_blinker_on = False
         returning = False
@@ -583,26 +595,26 @@ class SceneAwareController:
                     self.config.overtake_return_max_throttle,
                 ),
             )
-        if is_roundabout:
+        if is_roundabout or is_t_junction:
             absolute_steering = abs(command.steering)
             if (
                 absolute_steering
-                >= self.config.roundabout_steering_throttle_threshold
+                >= self.config.corner_steering_throttle_threshold
             ):
-                self._roundabout_steering_throttle_active = True
+                self._corner_steering_throttle_active = True
             elif (
                 absolute_steering
-                <= self.config.roundabout_steering_release_threshold
+                <= self.config.corner_steering_release_threshold
             ):
-                self._roundabout_steering_throttle_active = False
+                self._corner_steering_throttle_active = False
         else:
-            self._roundabout_steering_throttle_active = False
-        if self._roundabout_steering_throttle_active:
+            self._corner_steering_throttle_active = False
+        if self._corner_steering_throttle_active:
             command = replace(
                 command,
                 throttle=min(
                     command.throttle,
-                    self.config.roundabout_steering_max_throttle,
+                    self.config.corner_steering_max_throttle,
                 ),
             )
         if hold_for_intersection:
@@ -644,6 +656,33 @@ class SceneAwareController:
         if not candidates:
             return None
         return min(candidates, key=lambda candidate: candidate[1])
+
+    def _route_to_target(
+        self,
+        route: tuple[Vec2, ...],
+        target: Vec2,
+        position: Vec2,
+    ) -> tuple[Vec2, ...]:
+        if (
+            position.distance_to(target)
+            <= self.config.parking_terminal_approach_m
+        ):
+            dx = target.x - position.x
+            dy = target.y - position.y
+            distance = sqrt(dx * dx + dy * dy)
+            if distance > 1e-6:
+                preview_distance = self.follower.config.lookahead_min_m
+                preview = Vec2(
+                    target.x + dx / distance * preview_distance,
+                    target.y + dy / distance * preview_distance,
+                )
+                return (position, target, preview)
+            return (position, target)
+        if not route:
+            return (target,)
+        if route[-1].distance_to(target) <= 1e-6:
+            return route
+        return (*route, target)
 
     def _nearest_stop_sign_line(
         self,
