@@ -132,9 +132,17 @@ class TrainingCatalogTests(unittest.TestCase):
 
     def test_experiment_runs_reference_known_scenes(self):
         scene_ids = {scene["scene_id"] for scene in self.scenes}
+        run_ids = {
+            run["run_id"]
+            for run in self.catalog["experiment_runs"]
+        }
         for run in self.catalog["experiment_runs"]:
             with self.subTest(run=run.get("run_id", "")):
                 self.assertIn(run["scene_id"], scene_ids)
+        for scene in self.scenes:
+            for run_id in scene["run_ids"]:
+                with self.subTest(scene=scene["scene_id"], run=run_id):
+                    self.assertIn(run_id, run_ids)
 
 
 if __name__ == "__main__":

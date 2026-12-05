@@ -10,6 +10,7 @@ from aic_drive.control.geometry import (
     path_remaining_distance,
     point_at_lookahead,
     project_point_to_polyline,
+    world_to_local,
 )
 from aic_drive.control.post19_scene_policy import Post19SceneController
 from aic_drive.control.pure_pursuit import PurePursuitController
@@ -28,6 +29,14 @@ SUPPORTED_BASIC_SCENES = (
     "直角转弯",
     "U型弯",
 )
+
+_NON_PHYSICAL_OBSTACLE_KINDS = {
+    "PARKING_SLOT",
+    "ROAD_MARK",
+    "SPEED_LIMIT_SIGN",
+    "TRAFFIC_LIGHT",
+    "TRAFFIC_SIGN",
+}
 
 
 def _clamp(value: float, lower: float, upper: float) -> float:
@@ -137,6 +146,20 @@ class ScenePolicyConfig:
     parking_terminal_approach_m: float = 2.0
     parking_complete_tolerance_m: float = 0.15
     slope_parking_stop_compensation_m: float = 0.4
+    slope_parking_speed_mps: float = 2.0
+    slope_parking_stop_tolerance_m: float = 0.6
+    slope_parking_complete_tolerance_m: float = 0.5
+    slope_parking_curve_lookahead_m: float = 5.0
+    slope_parking_throttle_speed_gain_per_mps: float = 0.10
+    slope_parking_max_throttle: float = 0.20
+    slope_parking_curve_max_throttle: float = 0.12
+    slope_parking_max_lateral_acceleration_mps2: float = 4.0
+    parking_avoidance_margin_m: float = 0.8
+    irregular_parking_avoidance_margin_m: float = 2.5
+    parking_avoidance_discretization_buffer_m: float = 0.1
+    parking_avoidance_taper_in_m: float = 2.0
+    parking_path_spacing_m: float = 0.5
+    parking_default_ego_width_m: float = 1.8
     intersection_max_brake: float = 0.40
     traffic_light_slowdown_m: float = 30.0
     traffic_light_stop_m: float = 2.5
@@ -209,6 +232,7 @@ class SceneAwareController:
         is_overtake = "超车" in normalized_scene_name
         is_auxiliary_road = "辅路" in normalized_scene_name
         is_parking = "驻车" in normalized_scene_name or "泊车" in normalized_scene_name
+        is_slope_parking = "斜坡泊车" in normalized_scene_name
         is_t_junction = "丁字路口" in normalized_scene_name
         is_crossroad = "十字路口" in normalized_scene_name
         is_unprotected_left = "无保护左转" in normalized_scene_name
@@ -221,7 +245,11 @@ class SceneAwareController:
                 self._parking_complete
                 or (
                     target_distance
-                    <= self.config.parking_complete_tolerance_m
+                    <= (
+                        self.config.slope_parking_complete_tolerance_m
+                        if is_slope_parking
+                        else self.config.parking_complete_tolerance_m
+                    )
                     and observation.ego.speed_mps
                     <= self.config.parking_stop_speed_mps
                 )
@@ -271,12 +299,22 @@ class SceneAwareController:
             0.0,
             self.follower.config.max_speed_mps,
         )
+        if is_slope_parking:
+            target_speed = min(
+                target_speed,
+                self.config.slope_parking_speed_mps,
+            )
         control_observation = observation
         if is_parking and observation.target_point is not None:
             parking_route = self._route_to_target(
                 observation.route,
                 observation.target_point,
                 observation.ego.pose.position,
+            )
+            parking_route = self._parking_avoidance_route(
+                observation,
+                parking_route,
+                observation.target_point,
             )
             if parking_route is not observation.route:
                 control_observation = replace(
@@ -567,6 +605,11 @@ class SceneAwareController:
                 )
             )
         )
+        if is_slope_parking:
+            throttle_speed_gain = (
+                self.config.slope_parking_throttle_speed_gain_per_mps
+            )
+            max_throttle = self.config.slope_parking_max_throttle
         if is_ramp:
             curvature_lookahead = self.config.ramp_curvature_lookahead_m
         elif is_roundabout:
@@ -577,6 +620,10 @@ class SceneAwareController:
             )
         else:
             curvature_lookahead = None
+        if is_slope_parking:
+            curvature_lookahead = (
+                self.config.slope_parking_curve_lookahead_m
+            )
 
         if is_ring_turn:
             lateral_acceleration_limit = (
@@ -608,6 +655,10 @@ class SceneAwareController:
             )
         else:
             lateral_acceleration_limit = None
+        if is_slope_parking:
+            lateral_acceleration_limit = (
+                self.config.slope_parking_max_lateral_acceleration_mps2
+            )
 
         if is_ring_turn:
             curve_throttle_limit = self.config.ring_curve_max_throttle
@@ -631,6 +682,10 @@ class SceneAwareController:
             )
         else:
             curve_throttle_limit = None
+        if is_slope_parking:
+            curve_throttle_limit = (
+                self.config.slope_parking_curve_max_throttle
+            )
 
         if is_ring_turn:
             curve_lookahead = self.config.ring_curve_lookahead_m
@@ -662,7 +717,11 @@ class SceneAwareController:
                 else None
             ),
             stop_distance_tolerance_m=(
-                self.config.parking_stop_tolerance_m
+                (
+                    self.config.slope_parking_stop_tolerance_m
+                    if is_slope_parking
+                    else self.config.parking_stop_tolerance_m
+                )
                 if is_parking
                 else None
             ),
@@ -829,6 +888,161 @@ class SceneAwareController:
         if route[-1].distance_to(target) <= 1e-6:
             return route
         return (*route, target)
+
+    def _parking_avoidance_route(
+        self,
+        observation: Observation,
+        route: tuple[Vec2, ...],
+        target: Vec2,
+    ) -> tuple[Vec2, ...]:
+        if len(route) < 2:
+            return route
+        pose = observation.ego.pose
+        scene_name = str(observation.metadata.get("scene_name", ""))
+        avoidance_margin = (
+            self.config.irregular_parking_avoidance_margin_m
+            if "异形车道泊车" in scene_name
+            else self.config.parking_avoidance_margin_m
+        )
+        ego_width = observation.ego.width_m
+        if ego_width <= 0.0:
+            ego_width = self.config.parking_default_ego_width_m
+        target_distance = pose.position.distance_to(target)
+        conflicts = []
+        for obstacle in observation.obstacles:
+            if (
+                obstacle.kind.upper() in _NON_PHYSICAL_OBSTACLE_KINDS
+                or obstacle.speed_mps > 0.5
+            ):
+                continue
+            local = world_to_local(obstacle.position, pose)
+            if local.x < 1.0 or local.x > target_distance + 2.0:
+                continue
+            obstacle_projection = project_point_to_polyline(
+                obstacle.position,
+                route,
+            )
+            if obstacle_projection is None:
+                continue
+            safe_center_distance = (
+                (ego_width + obstacle.width_m) / 2.0
+                + avoidance_margin
+            )
+            if obstacle_projection.distance_m >= safe_center_distance:
+                continue
+            conflicts.append(
+                (
+                    local.x,
+                    local.y,
+                    obstacle_projection.distance_m,
+                    safe_center_distance,
+                    path_remaining_distance(
+                        route,
+                        obstacle.position,
+                        projection=obstacle_projection,
+                    ),
+                )
+            )
+        if not conflicts:
+            return route
+
+        (
+            _,
+            obstacle_lateral,
+            route_distance,
+            safe_distance,
+            remaining_after_obstacle,
+        ) = min(
+            conflicts,
+            key=lambda candidate: candidate[0],
+        )
+        direction = 1.0 if obstacle_lateral <= 0.0 else -1.0
+        offset_m = max(
+            0.0,
+            safe_distance
+            - route_distance
+            + self.config.parking_avoidance_discretization_buffer_m,
+        )
+        ego_projection = project_point_to_polyline(
+            pose.position,
+            route,
+            start_index=max(0, self.follower._route_progress_index - 3),
+            end_index=min(
+                len(route) - 1,
+                self.follower._route_progress_index + 80,
+            ),
+        )
+        if ego_projection is None:
+            return route
+
+        raw_path = [pose.position]
+        raw_path.extend(route[ego_projection.segment_index + 1 :])
+        if raw_path[-1].distance_to(target) > 1e-6:
+            raw_path.append(target)
+        else:
+            raw_path[-1] = target
+        path = self._densify_path(
+            tuple(raw_path),
+            self.config.parking_path_spacing_m,
+        )
+
+        cumulative = [0.0]
+        for start, end in zip(path, path[1:]):
+            cumulative.append(
+                cumulative[-1] + start.distance_to(end)
+            )
+        total_distance = cumulative[-1]
+        taper_out_m = max(1.0, remaining_after_obstacle)
+        shifted: list[Vec2] = []
+        for index, point in enumerate(path):
+            if index == 0 or index == len(path) - 1:
+                shifted.append(point)
+                continue
+            previous = path[index - 1]
+            following = path[index + 1]
+            dx = following.x - previous.x
+            dy = following.y - previous.y
+            tangent_length = sqrt(dx * dx + dy * dy)
+            if tangent_length <= 1e-9:
+                shifted.append(point)
+                continue
+            remaining = total_distance - cumulative[index]
+            scale = min(
+                1.0,
+                cumulative[index]
+                / max(self.config.parking_avoidance_taper_in_m, 1e-6),
+                remaining
+                / max(taper_out_m, 1e-6),
+            )
+            lateral_offset = direction * offset_m * max(0.0, scale)
+            shifted.append(
+                Vec2(
+                    x=point.x - lateral_offset * dy / tangent_length,
+                    y=point.y + lateral_offset * dx / tangent_length,
+                )
+            )
+        return tuple(shifted)
+
+    @staticmethod
+    def _densify_path(
+        path: tuple[Vec2, ...],
+        spacing_m: float,
+    ) -> list[Vec2]:
+        if len(path) < 2 or spacing_m <= 0.0:
+            return list(path)
+        dense = [path[0]]
+        for start, end in zip(path, path[1:]):
+            segment_length = start.distance_to(end)
+            divisions = max(1, int(segment_length / spacing_m + 0.999999))
+            for index in range(1, divisions + 1):
+                fraction = index / divisions
+                dense.append(
+                    Vec2(
+                        x=start.x + (end.x - start.x) * fraction,
+                        y=start.y + (end.y - start.y) * fraction,
+                    )
+                )
+        return dense
 
     def _parking_stop_point(
         self,

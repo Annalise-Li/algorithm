@@ -87,6 +87,8 @@ class MetacarAdapterTests(unittest.TestCase):
         self.assertEqual(api.connect_calls, 1)
         self.assertAlmostEqual(observation.ego.pose.x, 0.0)
         self.assertAlmostEqual(observation.ego.speed_mps, 2.0)
+        self.assertAlmostEqual(observation.ego.length_m, 4.0)
+        self.assertAlmostEqual(observation.ego.width_m, 2.0)
         self.assertEqual(observation.route[-1].x, 30.0)
         self.assertAlmostEqual(observation.nearest_obstacle_distance_m, 7.0)
         self.assertAlmostEqual(observation.forward_obstacle_center_distance_m, 10.0)
@@ -245,6 +247,29 @@ class MetacarAdapterTests(unittest.TestCase):
         self.assertAlmostEqual(mapped.velocity_mps.x, 0.5)
         self.assertAlmostEqual(mapped.speed_mps, 0.5)
         self.assertEqual(mapped.extra_info, "crossing")
+
+    def test_parking_slot_is_not_treated_as_collision_obstacle(self):
+        parking_slot = SimpleNamespace(
+            id=-1,
+            type=SimpleNamespace(name="PARKING_SLOT"),
+            pos_x=6.0,
+            pos_y=0.0,
+            ori_z=0.0,
+            length=5.5,
+            width=2.5,
+            vel_x=0.0,
+            vel_y=0.0,
+            extra_info=None,
+        )
+        api = FakeSceneAPI([_message(obstacles=[parking_slot])])
+        adapter = MetacarAdapter(api, control_builder=lambda command: command)
+
+        observation = adapter.reset()
+
+        self.assertIsNone(observation.nearest_obstacle_distance_m)
+        self.assertIsNone(observation.forward_obstacle_center_distance_m)
+        self.assertEqual(len(observation.obstacles), 1)
+        self.assertEqual(observation.obstacles[0].kind, "PARKING_SLOT")
 
     def test_stop_sign_stop_lines_are_exposed(self):
         road = SimpleNamespace(

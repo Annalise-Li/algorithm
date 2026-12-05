@@ -1,14 +1,17 @@
 import unittest
+from math import atan2, cos, sin
 
 from aic_drive.control.pure_pursuit import (
     PurePursuitConfig,
     PurePursuitController,
 )
+from aic_drive.control.geometry import project_point_to_polyline
 from aic_drive.control.scene_policy import SceneAwareController
 from aic_drive.domain import (
     ControlCommand,
     EgoState,
     Observation,
+    ObstacleObservation,
     Pose2D,
     TrafficLightObservation,
     Vec2,
@@ -27,7 +30,87 @@ class FixedCommandFollower:
 
     def step(self, observation, **kwargs):
         self.last_observation = observation
+        self.last_kwargs = kwargs
         return self.command
+
+
+def _rectangle_corners(center, heading, length, width):
+    forward = Vec2(cos(heading), sin(heading))
+    left = Vec2(-forward.y, forward.x)
+    corners = []
+    for longitudinal, lateral in (
+        (length / 2.0, width / 2.0),
+        (length / 2.0, -width / 2.0),
+        (-length / 2.0, -width / 2.0),
+        (-length / 2.0, width / 2.0),
+    ):
+        corners.append(
+            Vec2(
+                center.x
+                + forward.x * longitudinal
+                + left.x * lateral,
+                center.y
+                + forward.y * longitudinal
+                + left.y * lateral,
+            )
+        )
+    return corners
+
+
+def _rectangles_overlap(first, second):
+    for polygon in (first, second):
+        for index in range(4):
+            start = polygon[index]
+            end = polygon[(index + 1) % 4]
+            axis = Vec2(-(end.y - start.y), end.x - start.x)
+            first_projection = [
+                axis.x * point.x + axis.y * point.y
+                for point in first
+            ]
+            second_projection = [
+                axis.x * point.x + axis.y * point.y
+                for point in second
+            ]
+            if (
+                max(first_projection) < min(second_projection)
+                or max(second_projection) < min(first_projection)
+            ):
+                return False
+    return True
+
+
+def _route_intersects_car(path, car_position, car_heading, car_width):
+    car_rectangle = _rectangle_corners(
+        car_position,
+        car_heading,
+        4.0,
+        car_width,
+    )
+    for index, point in enumerate(path):
+        if index == 0:
+            heading = atan2(
+                path[1].y - point.y,
+                path[1].x - point.x,
+            )
+        elif index == len(path) - 1:
+            heading = atan2(
+                point.y - path[index - 1].y,
+                point.x - path[index - 1].x,
+            )
+        else:
+            heading = atan2(
+                path[index + 1].y - path[index - 1].y,
+                path[index + 1].x - path[index - 1].x,
+            )
+        ego_rectangle = _rectangle_corners(
+            point,
+            heading,
+            4.0,
+            1.8,
+        )
+        if _rectangles_overlap(ego_rectangle, car_rectangle):
+            return True
+    return False
 
 
 def observation(
@@ -42,12 +125,16 @@ def observation(
     traffic_lights=(),
     route=None,
     stop_sign_lines=(),
+    obstacles=(),
+    width=0.0,
+    heading=0.0,
 ):
     return Observation(
         timestamp_s=timestamp,
         ego=EgoState(
-            pose=Pose2D(x=x, y=y, heading_rad=0.0),
+            pose=Pose2D(x=x, y=y, heading_rad=heading),
             speed_mps=speed,
+            width_m=width,
         ),
         route=(
             (Vec2(0.0, 0.0), Vec2(50.0, 0.0))
@@ -61,6 +148,7 @@ def observation(
         forward_obstacle_lateral_m=lateral,
         traffic_lights=traffic_lights,
         stop_sign_lines=stop_sign_lines,
+        obstacles=obstacles,
         target_point=target,
         metadata={"scene_name": scene_name},
     )
@@ -451,6 +539,108 @@ class ScenePolicyTests(unittest.TestCase):
         )
         self.assertGreater(len(follower.last_observation.route), 2)
 
+    def test_parking_route_offsets_around_recorded_front_cars(self):
+        cases = (
+            (
+                "平行车道泊车",
+                Vec2(-8.814, 8.36),
+                Vec2(-9.78, -2.84),
+                Vec2(-9.78, 3.79),
+                -1.5708,
+                1.81,
+            ),
+            (
+                "异形车道泊车",
+                Vec2(-8.394, 5.233),
+                Vec2(-8.48, -2.04),
+                Vec2(-8.48, 0.56),
+                -0.3723,
+                1.81,
+            ),
+        )
+        for (
+            scene_name,
+            start,
+            target,
+            car_position,
+            car_heading,
+            car_width,
+        ) in cases:
+            with self.subTest(target=target):
+                parked_car = ObstacleObservation(
+                    id=1,
+                    kind="CAR",
+                    position=car_position,
+                    heading_rad=car_heading,
+                    width_m=car_width,
+                )
+                follower = FixedCommandFollower(ControlCommand())
+                controller = SceneAwareController(follower)
+                current = observation(
+                    scene_name,
+                    x=start.x,
+                    y=start.y,
+                    heading=-1.68,
+                    width=1.8,
+                    target=target,
+                    route=(start, target),
+                    obstacles=(parked_car,),
+                )
+                controller.reset(current)
+
+                controller.step(current)
+
+                generated_route = follower.last_observation.route
+                self.assertNotEqual(generated_route, (start, target))
+                self.assertGreater(len(generated_route), 2)
+                self.assertEqual(generated_route[-1], target)
+                self.assertFalse(
+                    _route_intersects_car(
+                        generated_route,
+                        car_position,
+                        car_heading,
+                        car_width,
+                    )
+                )
+
+    def test_parking_route_maintains_clearance_when_target_is_beyond_car(self):
+        start = Vec2(0.0, 0.0)
+        target = Vec2(0.0, -20.0)
+        car_position = Vec2(0.0, -5.0)
+        parked_car = ObstacleObservation(
+            id=1,
+            kind="CAR",
+            position=car_position,
+            width_m=1.8,
+        )
+        follower = FixedCommandFollower(ControlCommand())
+        controller = SceneAwareController(follower)
+        current = observation(
+            "平行车道泊车",
+            heading=-1.5707963267948966,
+            width=1.8,
+            target=target,
+            route=(start, target),
+            obstacles=(parked_car,),
+        )
+        controller.reset(current)
+
+        controller.step(current)
+
+        projection = project_point_to_polyline(
+            car_position,
+            follower.last_observation.route,
+        )
+        required_clearance = (
+            (1.8 + 1.8) / 2.0
+            + controller.config.parking_avoidance_margin_m
+        )
+        self.assertIsNotNone(projection)
+        self.assertGreaterEqual(
+            projection.distance_m,
+            required_clearance,
+        )
+
     def test_slope_parking_compensates_for_short_stop(self):
         controller = self.make_controller()
         target = Vec2(0.0, -80.0)
@@ -465,6 +655,41 @@ class ScenePolicyTests(unittest.TestCase):
 
         self.assertIsNotNone(stop_point)
         self.assertAlmostEqual(stop_point.y, -80.4)
+
+    def test_slope_parking_uses_grade_capable_control_profile(self):
+        follower = FixedCommandFollower(ControlCommand())
+        controller = SceneAwareController(follower)
+        current = observation(
+            "斜坡泊车",
+            x=0.0,
+            y=30.0,
+            target=Vec2(-10.0, -2.0),
+            route=(Vec2(0.0, 30.0), Vec2(-10.0, -2.0)),
+        )
+        controller.reset(current)
+
+        controller.step(current)
+
+        self.assertAlmostEqual(
+            follower.last_kwargs["target_speed_mps"],
+            controller.config.slope_parking_speed_mps,
+        )
+        self.assertAlmostEqual(
+            follower.last_kwargs["curvature_lookahead_m"],
+            controller.config.slope_parking_curve_lookahead_m,
+        )
+        self.assertAlmostEqual(
+            follower.last_kwargs["max_throttle"],
+            controller.config.slope_parking_max_throttle,
+        )
+        self.assertAlmostEqual(
+            follower.last_kwargs["curve_max_throttle"],
+            controller.config.slope_parking_curve_max_throttle,
+        )
+        self.assertAlmostEqual(
+            follower.last_kwargs["stop_distance_tolerance_m"],
+            controller.config.slope_parking_stop_tolerance_m,
+        )
 
     def test_parking_latches_park_after_reaching_target(self):
         controller = self.make_controller()

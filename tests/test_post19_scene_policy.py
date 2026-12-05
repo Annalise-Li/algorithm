@@ -228,7 +228,11 @@ class Post19ScenePolicyTests(unittest.TestCase):
                 )
                 self.assertEqual(
                     follower.last_kwargs["stop_distance_tolerance_m"],
-                    0.25,
+                    (
+                        controller.config.slope_parking_stop_tolerance_m
+                        if scene_name == "斜坡泊车"
+                        else controller.config.parking_stop_tolerance_m
+                    ),
                 )
 
     def test_pedestrian_right_turn_uses_corner_throttle_guard(self):

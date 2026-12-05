@@ -102,10 +102,10 @@ Additional development observations:
 | 十字路口通行 | 200.00 | Two acceleration warnings remained; no red-light or edge penalty |
 | 无保护左转 | 210.00 | Full score; existing unprotected-left policy retained |
 | 有行人右转 | Pending UI test | Yields to pedestrians near the route and obeys the right-turn signal |
-| 垂直车道泊车 | Pending UI test | Reuses the shared parking route and stop profile |
-| 平行车道泊车 | Pending UI test | Reuses the shared parking route and stop profile |
-| 异形车道泊车 | Pending UI test | Reuses the shared parking route and stop profile |
-| 斜坡泊车 | Pending UI test | Reuses the shared parking route and stop profile |
+| 垂直车道泊车 | Retest required | Stopped 5.675 m short; PARKING_SLOT was treated as a collision obstacle |
+| 平行车道泊车 | Retest required | Stopped 11.242 m short; route also intersected a parked car |
+| 异形车道泊车 | Retest required | Stopped 7.274 m short; route also intersected an angled parked car |
+| 斜坡泊车 | Retest required | Braked on grade, rolled back, and remained 15.8 m from target |
 | 绿灯禁行 | Pending UI test | Holds before a green light while the intersection is blocked |
 | 车辆汇入 | Pending UI test | Follows the route and signals the route turn direction |
 | 车辆切出 | Pending UI test | Follows the route and signals the route turn direction |
@@ -225,6 +225,9 @@ so `total_reward` in the terminal remains an internal placeholder.
   preventing the observed green-light launch acceleration spike.
 - Limit ordinary crossroad throttle to 0.02; the first warning occurred when
   signal resume raised throttle to 0.06 without a full stop.
+- Added a global closed-loop acceleration guard: acceleration above 3.0 m/s^2
+  or a one-step trend predicted above it forces a 0.5 s throttle hold, and
+  throttle recovery is limited to 0.2/s.
 - Added a separate, lower-speed profile for complex-road overtaking.
 - Added structured obstacle observations, including kind, pose, dimensions,
   velocity, and extra SDK information.
@@ -234,6 +237,15 @@ so `total_reward` in the terminal remains an internal placeholder.
 - Added pedestrian yielding and right-turn signal handling for scene 20.
 - Routed scenes 21-24 through the existing target-extension and parking-stop
   profile instead of maintaining a second parking implementation.
+- Excluded parking slots, road marks, traffic signs, and traffic lights from
+  physical obstacle distance; the parking target had been causing emergency
+  braking.
+- Added geometry-based parking-route offset using measured ego and obstacle
+  widths, with tapered entry and return to the target center.
+- Added a slope-parking profile with a 5 m curvature preview, 2.0 m/s target
+  speed, and higher low-speed throttle authority to prevent grade rollback.
+- Preserved the four failed UI runs and screenshots in
+  `experiments/training_catalog.json` and their local `records/` directories.
 - Added blocked-intersection holding for scene 25 and route-turn signaling for
   scenes 26-27.
 

@@ -23,6 +23,8 @@ class RecordingTests(unittest.TestCase):
             ego=EgoState(
                 pose=Pose2D(x=0.0, y=0.0, heading_rad=0.0),
                 speed_mps=2.0,
+                length_m=4.0,
+                width_m=1.8,
             ),
             traffic_lights=(
                 TrafficLightObservation(

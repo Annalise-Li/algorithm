@@ -23,6 +23,92 @@
     "freeze_before_model_training": true,
     "test_scenes_forbidden_for_tuning": true
   },
+  "analysis_findings": [
+    {
+      "finding_id": "parking_slot_false_collision",
+      "scene_ids": [
+        "s21_perpendicular_parking",
+        "s22_parallel_parking",
+        "s23_irregular_parking"
+      ],
+      "run_ids": [
+        "20261205T124050Z-18532",
+        "20261205T124355Z-18532",
+        "20261205T124443Z-18532"
+      ],
+      "root_cause": "PARKING_SLOT was included in the generic forward collision distance.",
+      "fix": "Exclude parking slots and non-physical road markers from collision distance."
+    },
+    {
+      "finding_id": "parking_route_intersects_parked_car",
+      "scene_ids": [
+        "s22_parallel_parking",
+        "s23_irregular_parking"
+      ],
+      "run_ids": [
+        "20261205T124355Z-18532",
+        "20261205T124443Z-18532"
+      ],
+      "root_cause": "The recommended route passes within parked-car half-widths.",
+      "fix": "Generate a tapered path offset from measured ego and obstacle widths, then return to the target center."
+    },
+    {
+      "finding_id": "slope_curvature_braking_causes_rollback",
+      "scene_ids": ["s24_slope_parking"],
+      "run_ids": ["20261205T124526Z-18532"],
+      "root_cause": "A 15 m curvature preview braked the vehicle to zero on the grade and gravity caused rollback.",
+      "fix": "Use a 5 m slope-parking curvature preview, 2.0 m/s target speed, and higher low-speed throttle authority."
+    },
+    {
+      "finding_id": "per_scene_throttle_limits_do_not_bound_acceleration",
+      "scene_ids": [
+        "s17_t_junction",
+        "s18_crossroad"
+      ],
+      "run_ids": [
+        "20261205T123910Z-18532",
+        "20261205T124007Z-18532"
+      ],
+      "root_cause": "The safety supervisor reported acceleration_limit without removing throttle, and fixed per-scene caps could not bound nonlinear low-speed acceleration.",
+      "fix": "Add a global closed-loop acceleration guard with one-step trend prediction, a 0.5 s throttle hold, and a 0.2/s throttle recovery limit.",
+      "config_hash_before": "9E05CA94000BA442D94F4496E0FB9332D294145529B3640E0CADD02072193282",
+      "config_hash_after": "618E1705E16B2E63C88ECBC5E1E2A4730B7647DC57F8138C68BDCCA612A03BBE",
+      "changes": [
+        {
+          "parameter": "acceleration_soft_limit_mps2",
+          "old_value": null,
+          "new_value": 3.0
+        },
+        {
+          "parameter": "acceleration_hold_s",
+          "old_value": null,
+          "new_value": 0.5
+        },
+        {
+          "parameter": "throttle_rise_rate_per_s",
+          "old_value": null,
+          "new_value": 0.2
+        }
+      ],
+      "offline_validation": {
+        "method": "Replay recorded raw commands through the new SafetySupervisor; this checks command shaping, not vehicle physics.",
+        "s17_t_junction": {
+          "rate_violations_before": 4,
+          "rate_violations_after": 0,
+          "preemptive_step": 779,
+          "preemptive_timestamp_s": 26.026,
+          "preemptive_acceleration_mps2": 2.79,
+          "raw_throttle": 0.01,
+          "safe_throttle": 0.0
+        },
+        "s18_crossroad": {
+          "rate_violations_before": 10,
+          "rate_violations_after": 0
+        }
+      },
+      "notes": "UI validation is still required. The old observed acceleration samples remain in the evidence runs; replay only proves that the new command shaper removes the recorded throttle steps and preempts the rising S17 trend."
+    }
+  ],
   "scenes": [
     {
       "number": 1,
@@ -434,8 +520,8 @@
       "base_score": 200,
       "max_score": 210,
       "split": "test",
-      "status": "pending_ui",
-      "latest_score": null,
+      "status": "retest_required",
+      "latest_score": 0.0,
       "confirmed_full_score_runs": 0,
       "training_ready": false,
       "required_capabilities": ["pedestrian_yield", "traffic_light", "right_turn"],
@@ -458,9 +544,9 @@
       "training_ready": false,
       "required_capabilities": ["parking_slot_localization", "parking_maneuver"],
       "risk_tags": ["collision", "slot_alignment", "road_edge", "parking_timeout"],
-      "run_ids": [],
+      "run_ids": ["20261205T124050Z-18532"],
       "static_scene_snapshots": [],
-      "notes": "Uses the shared target-extension and parking-stop profile."
+      "notes": "Stopped 5.675 m short because PARKING_SLOT was treated as a collision obstacle."
     },
     {
       "number": 22,
@@ -470,15 +556,15 @@
       "base_score": 200,
       "max_score": 210,
       "split": "train",
-      "status": "pending_ui",
-      "latest_score": null,
+      "status": "retest_required",
+      "latest_score": 0.0,
       "confirmed_full_score_runs": 0,
       "training_ready": false,
       "required_capabilities": ["parking_slot_localization", "parallel_parking"],
       "risk_tags": ["collision", "slot_alignment", "reverse_control", "parking_timeout"],
-      "run_ids": [],
+      "run_ids": ["20261205T124355Z-18532"],
       "static_scene_snapshots": [],
-      "notes": "Uses the shared target-extension and parking-stop profile."
+      "notes": "Stopped 11.242 m short; route also intersected the front parked car."
     },
     {
       "number": 23,
@@ -488,15 +574,15 @@
       "base_score": 200,
       "max_score": 210,
       "split": "train",
-      "status": "pending_ui",
-      "latest_score": null,
+      "status": "retest_required",
+      "latest_score": 0.0,
       "confirmed_full_score_runs": 0,
       "training_ready": false,
       "required_capabilities": ["parking_slot_localization", "irregular_geometry"],
       "risk_tags": ["collision", "slot_alignment", "road_edge", "parking_timeout"],
-      "run_ids": [],
+      "run_ids": ["20261205T124443Z-18532"],
       "static_scene_snapshots": [],
-      "notes": "Uses the shared target-extension and parking-stop profile."
+      "notes": "Stopped 7.274 m short; route also intersected the front parked car."
     },
     {
       "number": 24,
@@ -506,15 +592,15 @@
       "base_score": 200,
       "max_score": 210,
       "split": "test",
-      "status": "pending_ui",
-      "latest_score": null,
+      "status": "retest_required",
+      "latest_score": 0.0,
       "confirmed_full_score_runs": 0,
       "training_ready": false,
       "required_capabilities": ["slope_parking", "parking_slot_localization", "park_gear"],
       "risk_tags": ["collision", "rolling", "slot_alignment", "parking_timeout"],
-      "run_ids": [],
+      "run_ids": ["20261205T124526Z-18532"],
       "static_scene_snapshots": [],
-      "notes": "Holdout for slope-parking generalization using the shared parking profile."
+      "notes": "Stalled about 15.8 m from the target after braking on the grade and rolling back."
     },
     {
       "number": 25,
@@ -572,6 +658,174 @@
     }
   ],
   "experiment_runs": [
+    {
+      "run_id": "20261205T124050Z-18532",
+      "scene_id": "s21_perpendicular_parking",
+      "purpose": "tuning",
+      "status": "failed",
+      "started_at_utc": "2026-12-05T12:40:50Z",
+      "git_branch": "feature/scenes-20-27",
+      "git_commit": "60e8b04",
+      "config_hash": "B0E0AB1B31F6DD97ECB504A9DE6C36422533220ADD03F4DE674E06A1DF6DF100",
+      "sdk_version": "0.4.0",
+      "command": "$env:PYTHONPATH='src'; .\\.venv\\Scripts\\python.exe -m aic_drive --adapter metacar --sessions 1",
+      "score": 0.0,
+      "success": false,
+      "penalties": ["task_not_completed", "acceleration_limit"],
+      "metrics": {
+        "duration_s": 52.53003,
+        "max_speed_mps": 3.247,
+        "max_abs_acceleration_mps2": 14.278986191981,
+        "minimum_obstacle_distance_m": 0.0533964457767748,
+        "final_stop_error_m": 5.67514907293192,
+        "collision_count": 0,
+        "red_light_violation_count": 0,
+        "road_edge_penalty_count": 0,
+        "timeout": false
+      },
+      "artifacts": {
+        "run_dir": "records/20261205T124050Z-18532/",
+        "scene_static_path": "",
+        "score_screenshot_path": "records/20261205T124050Z-18532/ui.png",
+        "video_path": "",
+        "notes_path": ""
+      },
+      "changes": [
+        {
+          "parameter": "parking_slot_collision_filter",
+          "old_value": "PARKING_SLOT included",
+          "new_value": "PARKING_SLOT excluded",
+          "reason": "The parking target was the nearest reported obstacle and caused 1076 obstacle-stop events."
+        }
+      ],
+      "notes": "Vehicle stopped 5.675 m before the target. The minimum obstacle distance came from the target parking slot itself."
+    },
+    {
+      "run_id": "20261205T124355Z-18532",
+      "scene_id": "s22_parallel_parking",
+      "purpose": "tuning",
+      "status": "failed",
+      "started_at_utc": "2026-12-05T12:43:55Z",
+      "git_branch": "feature/scenes-20-27",
+      "git_commit": "60e8b04",
+      "config_hash": "B0E0AB1B31F6DD97ECB504A9DE6C36422533220ADD03F4DE674E06A1DF6DF100",
+      "sdk_version": "0.4.0",
+      "command": "$env:PYTHONPATH='src'; .\\.venv\\Scripts\\python.exe -m aic_drive --adapter metacar --sessions 1",
+      "score": 0.0,
+      "success": false,
+      "penalties": ["task_not_completed", "acceleration_limit"],
+      "metrics": {
+        "duration_s": 28.357935,
+        "max_speed_mps": 3.408,
+        "max_abs_acceleration_mps2": 18.9287741725846,
+        "minimum_obstacle_distance_m": 0.242877176139316,
+        "final_stop_error_m": 11.2415815613285,
+        "collision_count": 0,
+        "red_light_violation_count": 0,
+        "road_edge_penalty_count": 0,
+        "timeout": false
+      },
+      "artifacts": {
+        "run_dir": "records/20261205T124355Z-18532/",
+        "scene_static_path": "",
+        "score_screenshot_path": "records/20261205T124355Z-18532/ui.png",
+        "video_path": "",
+        "notes_path": ""
+      },
+      "changes": [
+        {
+          "parameter": "parking_avoidance_route",
+          "old_value": "follow recommended route through parked car",
+          "new_value": "taper around measured obstacle envelope",
+          "reason": "The recorded route passed 0.443 m from the front parked-car center."
+        }
+      ],
+      "notes": "Vehicle stopped 11.242 m before the target. Both the parking slot and the front parked car blocked the original path."
+    },
+    {
+      "run_id": "20261205T124443Z-18532",
+      "scene_id": "s23_irregular_parking",
+      "purpose": "tuning",
+      "status": "failed",
+      "started_at_utc": "2026-12-05T12:44:43Z",
+      "git_branch": "feature/scenes-20-27",
+      "git_commit": "60e8b04",
+      "config_hash": "B0E0AB1B31F6DD97ECB504A9DE6C36422533220ADD03F4DE674E06A1DF6DF100",
+      "sdk_version": "0.4.0",
+      "command": "$env:PYTHONPATH='src'; .\\.venv\\Scripts\\python.exe -m aic_drive --adapter metacar --sessions 1",
+      "score": 0.0,
+      "success": false,
+      "penalties": ["task_not_completed", "acceleration_limit"],
+      "metrics": {
+        "duration_s": 21.3822079,
+        "max_speed_mps": 3.408,
+        "max_abs_acceleration_mps2": 18.5996280074399,
+        "minimum_obstacle_distance_m": 0.256383194709426,
+        "final_stop_error_m": 7.27350843816105,
+        "collision_count": 0,
+        "red_light_violation_count": 0,
+        "road_edge_penalty_count": 0,
+        "timeout": false
+      },
+      "artifacts": {
+        "run_dir": "records/20261205T124443Z-18532/",
+        "scene_static_path": "",
+        "score_screenshot_path": "records/20261205T124443Z-18532/ui.png",
+        "video_path": "",
+        "notes_path": ""
+      },
+      "changes": [
+        {
+          "parameter": "parking_avoidance_route",
+          "old_value": "follow recommended route through parked car",
+          "new_value": "taper around measured obstacle envelope",
+          "reason": "The recorded route passed 0.300 m from the angled front parked-car center."
+        }
+      ],
+      "notes": "Vehicle stopped 7.274 m before the target. The angled parked car and the parking slot both contributed to the false obstacle stop."
+    },
+    {
+      "run_id": "20261205T124526Z-18532",
+      "scene_id": "s24_slope_parking",
+      "purpose": "tuning",
+      "status": "incomplete",
+      "started_at_utc": "2026-12-05T12:45:26Z",
+      "git_branch": "feature/scenes-20-27",
+      "git_commit": "60e8b04",
+      "config_hash": "B0E0AB1B31F6DD97ECB504A9DE6C36422533220ADD03F4DE674E06A1DF6DF100",
+      "sdk_version": "0.4.0",
+      "command": "$env:PYTHONPATH='src'; .\\.venv\\Scripts\\python.exe -m aic_drive --adapter metacar --sessions 1",
+      "score": 0.0,
+      "success": false,
+      "penalties": ["task_not_completed", "acceleration_limit"],
+      "metrics": {
+        "duration_s": 166.95787,
+        "max_speed_mps": 3.364,
+        "max_abs_acceleration_mps2": 17.7592718698547,
+        "minimum_obstacle_distance_m": null,
+        "final_stop_error_m": 15.8391823336939,
+        "collision_count": 0,
+        "red_light_violation_count": 0,
+        "road_edge_penalty_count": 0,
+        "timeout": false
+      },
+      "artifacts": {
+        "run_dir": "records/20261205T124526Z-18532/",
+        "scene_static_path": "",
+        "score_screenshot_path": "records/20261205T124526Z-18532/ui.png",
+        "video_path": "",
+        "notes_path": ""
+      },
+      "changes": [
+        {
+          "parameter": "slope_parking_control_profile",
+          "old_value": "15 m curvature preview and default low throttle",
+          "new_value": "5 m preview, 2.0 m/s target, higher throttle authority",
+          "reason": "The vehicle braked from 3.0 m/s to zero on the grade and then rolled backward."
+        }
+      ],
+      "notes": "No summary.json was produced. Vehicle remained about 15.8 m from the target after grade-induced rollback."
+    },
     {
       "run_id": "20261205T124007Z-18532",
       "scene_id": "s18_crossroad",

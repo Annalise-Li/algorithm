@@ -56,12 +56,16 @@ class EgoState:
     pose: Pose2D
     speed_mps: float
     acceleration_mps2: float = 0.0
+    length_m: float = 0.0
+    width_m: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "pose": self.pose.to_dict(),
             "speed_mps": self.speed_mps,
             "acceleration_mps2": self.acceleration_mps2,
+            "length_m": self.length_m,
+            "width_m": self.width_m,
         }
 
     @classmethod
@@ -70,6 +74,8 @@ class EgoState:
             pose=Pose2D.from_dict(data["pose"]),
             speed_mps=float(data["speed_mps"]),
             acceleration_mps2=float(data.get("acceleration_mps2", 0.0)),
+            length_m=float(data.get("length_m", 0.0)),
+            width_m=float(data.get("width_m", 0.0)),
         )
 
 
