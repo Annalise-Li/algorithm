@@ -50,6 +50,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=Path("records"),
         help="Directory used to store replayable runs.",
     )
+    parser.add_argument(
+        "--acceleration-model",
+        type=Path,
+        default=Path("records/acceleration_model.json"),
+        help="Persistent online throttle-to-acceleration model state.",
+    )
     return parser
 
 
@@ -60,12 +66,25 @@ def main() -> int:
     config = load_config(args.config)
     sessions = args.sessions if args.adapter == "metacar" else 1
     all_done = True
+    safety = SafetySupervisor(config.safety)
+    if args.acceleration_model.exists():
+        try:
+            safety.load_acceleration_model_state(
+                json.loads(
+                    args.acceleration_model.read_text(encoding="utf-8")
+                )
+            )
+        except (OSError, ValueError) as exc:
+            print(
+                f"Could not load acceleration model: {exc}",
+                file=sys.stderr,
+                flush=True,
+            )
 
     for session_index in range(sessions):
         controller = SceneAwareController(
             follower=PurePursuitController(config.control)
         )
-        safety = SafetySupervisor(config.safety)
         if args.adapter == "metacar":
             from aic_drive.adapters.metacar import MetacarAdapter
 
@@ -96,12 +115,27 @@ def main() -> int:
             recorder.close()
 
         all_done = all_done and summary.done
+        args.acceleration_model.parent.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
+        args.acceleration_model.write_text(
+            json.dumps(
+                safety.acceleration_model_state(),
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
         print(
             json.dumps(
                 {
                     "session": session_index + 1,
                     **summary.to_dict(),
                     "run_dir": str(recorder.run_dir),
+                    "acceleration_model_path": str(
+                        args.acceleration_model
+                    ),
                 },
                 ensure_ascii=False,
                 indent=2,

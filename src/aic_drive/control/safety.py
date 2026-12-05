@@ -15,6 +15,9 @@ class SafetyConfig:
     max_acceleration_mps2: float = 5.0
     acceleration_soft_limit_mps2: float = 3.0
     acceleration_preempt_limit_mps2: float = 2.5
+    acceleration_target_mps2: float = 2.5
+    acceleration_response_learning_rate: float = 0.25
+    acceleration_response_safety_factor: float = 1.1
     acceleration_hold_s: float = 0.5
     throttle_rise_rate_per_s: float = 0.2
     max_steering_rate_per_s: float = 4.0
@@ -33,13 +36,37 @@ class SafetyDecision:
 class SafetySupervisor:
     def __init__(self, config: SafetyConfig | None = None) -> None:
         self.config = config or SafetyConfig()
+        self._throttle_acceleration_gain: float | None = None
+        self._throttle_response_samples = 0
         self.reset()
 
     def reset(self) -> None:
         self._previous_steering = 0.0
         self._previous_throttle = 0.0
+        self._previous_brake = 0.0
         self._previous_acceleration_mps2 = 0.0
         self._acceleration_hold_until_s: float | None = None
+
+    def acceleration_model_state(self) -> dict[str, float | int | None]:
+        return {
+            "throttle_acceleration_gain": self._throttle_acceleration_gain,
+            "samples": self._throttle_response_samples,
+        }
+
+    def load_acceleration_model_state(
+        self,
+        state: dict[str, object],
+    ) -> None:
+        gain = state.get("throttle_acceleration_gain")
+        samples = state.get("samples", 0)
+        self._throttle_acceleration_gain = (
+            None if gain is None else float(gain)
+        )
+        self._throttle_response_samples = int(samples)
+
+    def clear_acceleration_model(self) -> None:
+        self._throttle_acceleration_gain = None
+        self._throttle_response_samples = 0
 
     def apply(self, command: ControlCommand, observation: Observation, dt_s: float) -> SafetyDecision:
         reasons: list[str] = []
@@ -67,6 +94,31 @@ class SafetySupervisor:
 
         timestamp_s = observation.timestamp_s
         acceleration = observation.ego.acceleration_mps2
+        if (
+            self._previous_throttle > 1e-6
+            and self._previous_brake <= 1e-9
+            and acceleration >= -0.5
+            and speed <= 5.0
+        ):
+            observed_gain = (
+                max(0.0, acceleration)
+                / self._previous_throttle
+                * self.config.acceleration_response_safety_factor
+            )
+            if self._throttle_acceleration_gain is None:
+                self._throttle_acceleration_gain = observed_gain
+            else:
+                learning_rate = _clamp(
+                    self.config.acceleration_response_learning_rate,
+                    0.0,
+                    1.0,
+                )
+                self._throttle_acceleration_gain = (
+                    (1.0 - learning_rate)
+                    * self._throttle_acceleration_gain
+                    + learning_rate * observed_gain
+                )
+            self._throttle_response_samples += 1
         predicted_acceleration = acceleration + max(
             0.0,
             acceleration - self._previous_acceleration_mps2,
@@ -107,6 +159,8 @@ class SafetySupervisor:
             or "紧急停止" in scene_name
             or "车辆变道" in scene_name
             or "超车" in scene_name
+            or "泊车" in scene_name
+            or "驻车" in scene_name
         )
         if obstacle_distance is not None and not scene_controls_gap:
             if obstacle_distance <= self.config.obstacle_stop_distance_m:
@@ -139,6 +193,21 @@ class SafetySupervisor:
         if (
             command.gear == "D"
             and brake <= 1e-9
+            and throttle > 0.0
+            and self._throttle_acceleration_gain is not None
+            and self._throttle_acceleration_gain > 1e-6
+        ):
+            model_throttle = (
+                self.config.acceleration_target_mps2
+                / self._throttle_acceleration_gain
+            )
+            if throttle > model_throttle:
+                throttle = model_throttle
+                reasons.append("acceleration_response_limited")
+
+        if (
+            command.gear == "D"
+            and brake <= 1e-9
             and throttle > self._previous_throttle
         ):
             max_rise = max(
@@ -166,6 +235,7 @@ class SafetySupervisor:
         )
         self._previous_steering = safe_command.steering
         self._previous_throttle = safe_command.throttle
+        self._previous_brake = safe_command.brake
         self._previous_acceleration_mps2 = acceleration
         return SafetyDecision(command=safe_command, reasons=tuple(reasons))
 

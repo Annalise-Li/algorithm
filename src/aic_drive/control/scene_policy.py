@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from math import cos, sin, sqrt
+from math import atan2, cos, sin, sqrt
 
 from aic_drive.control.geometry import (
     bearing_to_target,
@@ -10,7 +10,6 @@ from aic_drive.control.geometry import (
     path_remaining_distance,
     point_at_lookahead,
     project_point_to_polyline,
-    world_to_local,
 )
 from aic_drive.control.post19_scene_policy import Post19SceneController
 from aic_drive.control.pure_pursuit import PurePursuitController
@@ -154,10 +153,10 @@ class ScenePolicyConfig:
     slope_parking_max_throttle: float = 0.20
     slope_parking_curve_max_throttle: float = 0.12
     slope_parking_max_lateral_acceleration_mps2: float = 4.0
-    parking_avoidance_margin_m: float = 0.8
-    irregular_parking_avoidance_margin_m: float = 2.5
-    parking_avoidance_discretization_buffer_m: float = 0.1
+    parking_avoidance_max_offset_m: float = 6.0
+    parking_avoidance_step_m: float = 0.5
     parking_avoidance_taper_in_m: float = 2.0
+    parking_avoidance_taper_out_m: float = 1.0
     parking_path_spacing_m: float = 0.5
     parking_default_ego_width_m: float = 1.8
     intersection_max_brake: float = 0.40
@@ -196,6 +195,7 @@ class SceneAwareController:
         self._corner_steering_throttle_active = False
         self._traffic_light_launch_throttle_active = False
         self._parking_complete = False
+        self._parking_avoidance_offset_m: float | None = None
         self._active_stop_sign: Vec2 | None = None
         self._stop_sign_hold_started_s: float | None = None
         self._handled_stop_signs: set[Vec2] = set()
@@ -212,6 +212,7 @@ class SceneAwareController:
         self._corner_steering_throttle_active = False
         self._traffic_light_launch_throttle_active = False
         self._parking_complete = False
+        self._parking_avoidance_offset_m = None
         self._active_stop_sign = None
         self._stop_sign_hold_started_s = None
         self._handled_stop_signs.clear()
@@ -316,6 +317,8 @@ class SceneAwareController:
                 parking_route,
                 observation.target_point,
             )
+            if parking_route is None:
+                return ControlCommand(brake=1.0, gear="D")
             if parking_route is not observation.route:
                 control_observation = replace(
                     observation,
@@ -900,75 +903,10 @@ class SceneAwareController:
         observation: Observation,
         route: tuple[Vec2, ...],
         target: Vec2,
-    ) -> tuple[Vec2, ...]:
+    ) -> tuple[Vec2, ...] | None:
         if len(route) < 2:
             return route
         pose = observation.ego.pose
-        scene_name = str(observation.metadata.get("scene_name", ""))
-        avoidance_margin = (
-            self.config.irregular_parking_avoidance_margin_m
-            if "异形车道泊车" in scene_name
-            else self.config.parking_avoidance_margin_m
-        )
-        ego_width = observation.ego.width_m
-        if ego_width <= 0.0:
-            ego_width = self.config.parking_default_ego_width_m
-        target_distance = pose.position.distance_to(target)
-        conflicts = []
-        for obstacle in observation.obstacles:
-            if (
-                obstacle.kind.upper() in _NON_PHYSICAL_OBSTACLE_KINDS
-                or obstacle.speed_mps > 0.5
-            ):
-                continue
-            local = world_to_local(obstacle.position, pose)
-            if local.x < 1.0 or local.x > target_distance + 2.0:
-                continue
-            obstacle_projection = project_point_to_polyline(
-                obstacle.position,
-                route,
-            )
-            if obstacle_projection is None:
-                continue
-            safe_center_distance = (
-                (ego_width + obstacle.width_m) / 2.0
-                + avoidance_margin
-            )
-            if obstacle_projection.distance_m >= safe_center_distance:
-                continue
-            conflicts.append(
-                (
-                    local.x,
-                    local.y,
-                    obstacle_projection.distance_m,
-                    safe_center_distance,
-                    path_remaining_distance(
-                        route,
-                        obstacle.position,
-                        projection=obstacle_projection,
-                    ),
-                )
-            )
-        if not conflicts:
-            return route
-
-        (
-            _,
-            obstacle_lateral,
-            route_distance,
-            safe_distance,
-            remaining_after_obstacle,
-        ) = min(
-            conflicts,
-            key=lambda candidate: candidate[0],
-        )
-        direction = 1.0 if obstacle_lateral <= 0.0 else -1.0
-        offset_m = max(
-            0.0,
-            safe_distance
-            - route_distance
-            + self.config.parking_avoidance_discretization_buffer_m,
-        )
         ego_projection = project_point_to_polyline(
             pose.position,
             route,
@@ -991,14 +929,47 @@ class SceneAwareController:
             tuple(raw_path),
             self.config.parking_path_spacing_m,
         )
+        if not self._parking_path_collides(path, observation):
+            return route
+        if self._parking_avoidance_offset_m is not None:
+            cached = self._offset_dense_path(
+                path,
+                self._parking_avoidance_offset_m,
+            )
+            if not self._parking_path_collides(cached, observation):
+                return tuple(cached)
 
+        max_offset = self.config.parking_avoidance_max_offset_m
+        step = max(self.config.parking_avoidance_step_m, 1e-6)
+        offset_m = step
+        while offset_m <= max_offset + 1e-9:
+            for direction in (1.0, -1.0):
+                candidate = self._offset_dense_path(
+                    path,
+                    direction * offset_m,
+                )
+                if not self._parking_path_collides(
+                    candidate,
+                    observation,
+                ):
+                    self._parking_avoidance_offset_m = (
+                        direction * offset_m
+                    )
+                    return tuple(candidate)
+            offset_m += step
+        return None
+
+    def _offset_dense_path(
+        self,
+        path: list[Vec2],
+        lateral_offset_m: float,
+    ) -> list[Vec2]:
         cumulative = [0.0]
         for start, end in zip(path, path[1:]):
             cumulative.append(
                 cumulative[-1] + start.distance_to(end)
             )
         total_distance = cumulative[-1]
-        taper_out_m = max(1.0, remaining_after_obstacle)
         shifted: list[Vec2] = []
         for index, point in enumerate(path):
             if index == 0 or index == len(path) - 1:
@@ -1018,16 +989,124 @@ class SceneAwareController:
                 cumulative[index]
                 / max(self.config.parking_avoidance_taper_in_m, 1e-6),
                 remaining
-                / max(taper_out_m, 1e-6),
+                / max(self.config.parking_avoidance_taper_out_m, 1e-6),
             )
-            lateral_offset = direction * offset_m * max(0.0, scale)
+            lateral_offset = lateral_offset_m * max(0.0, scale)
             shifted.append(
                 Vec2(
                     x=point.x - lateral_offset * dy / tangent_length,
                     y=point.y + lateral_offset * dx / tangent_length,
                 )
             )
-        return tuple(shifted)
+        return shifted
+
+    def _parking_path_collides(
+        self,
+        path: list[Vec2],
+        observation: Observation,
+    ) -> bool:
+        ego_length = observation.ego.length_m or 4.0
+        ego_width = (
+            observation.ego.width_m
+            or self.config.parking_default_ego_width_m
+        )
+        obstacle_rectangles = []
+        for obstacle in observation.obstacles:
+            if (
+                obstacle.kind.upper() in _NON_PHYSICAL_OBSTACLE_KINDS
+                or obstacle.length_m <= 0.0
+                or obstacle.width_m <= 0.0
+            ):
+                continue
+            obstacle_rectangles.append(
+                self._rectangle_corners(
+                    obstacle.position,
+                    obstacle.heading_rad,
+                    obstacle.length_m,
+                    obstacle.width_m,
+                )
+            )
+        if not obstacle_rectangles:
+            return False
+        for index, point in enumerate(path):
+            if index == 0:
+                heading = atan2(
+                    path[1].y - point.y,
+                    path[1].x - point.x,
+                )
+            elif index == len(path) - 1:
+                heading = atan2(
+                    point.y - path[index - 1].y,
+                    point.x - path[index - 1].x,
+                )
+            else:
+                heading = atan2(
+                    path[index + 1].y - path[index - 1].y,
+                    path[index + 1].x - path[index - 1].x,
+                )
+            ego_rectangle = self._rectangle_corners(
+                point,
+                heading,
+                ego_length,
+                ego_width,
+            )
+            if any(
+                self._rectangles_overlap(ego_rectangle, obstacle)
+                for obstacle in obstacle_rectangles
+            ):
+                return True
+        return False
+
+    @staticmethod
+    def _rectangle_corners(
+        center: Vec2,
+        heading: float,
+        length: float,
+        width: float,
+    ) -> tuple[Vec2, ...]:
+        forward = Vec2(cos(heading), sin(heading))
+        left = Vec2(-forward.y, forward.x)
+        return tuple(
+            Vec2(
+                center.x
+                + forward.x * longitudinal
+                + left.x * lateral,
+                center.y
+                + forward.y * longitudinal
+                + left.y * lateral,
+            )
+            for longitudinal, lateral in (
+                (length / 2.0, width / 2.0),
+                (length / 2.0, -width / 2.0),
+                (-length / 2.0, -width / 2.0),
+                (-length / 2.0, width / 2.0),
+            )
+        )
+
+    @staticmethod
+    def _rectangles_overlap(
+        first: tuple[Vec2, ...],
+        second: tuple[Vec2, ...],
+    ) -> bool:
+        for polygon in (first, second):
+            for index in range(4):
+                start = polygon[index]
+                end = polygon[(index + 1) % 4]
+                axis = Vec2(-(end.y - start.y), end.x - start.x)
+                first_projection = [
+                    axis.x * point.x + axis.y * point.y
+                    for point in first
+                ]
+                second_projection = [
+                    axis.x * point.x + axis.y * point.y
+                    for point in second
+                ]
+                if (
+                    max(first_projection) < min(second_projection)
+                    or max(second_projection) < min(first_projection)
+                ):
+                    return False
+        return True
 
     @staticmethod
     def _densify_path(

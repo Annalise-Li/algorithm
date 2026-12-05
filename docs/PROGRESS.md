@@ -257,6 +257,10 @@ so `total_reward` in the terminal remains an internal placeholder.
 - Confirmed that scenes 20-27 inherit the global closed-loop acceleration
   governor through `run_episode()`; added an integration test using the
   `绿灯禁行` scene name and the recorded 1.4-to-2.79 m/s^2 rising trend.
+- Added a scene-independent online throttle-to-acceleration response model.
+  It learns from previous executed throttle and measured acceleration, then
+  limits requested throttle to the configured acceleration target. Model state
+  persists across episodes in `records/acceleration_model.json`.
 - Added blocked-intersection holding for scene 25 and route-turn signaling for
   scenes 26-27.
 

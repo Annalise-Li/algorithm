@@ -116,6 +116,7 @@ class Post19SceneController:
         observation: Observation,
         follower: PurePursuitController,
     ) -> ControlCommand:
+        control_observation = self._route_to_target(observation)
         target_speed = self.config.pedestrian_right_turn_speed_mps
         hold = False
         light_result = self._nearest_traffic_light(observation)
@@ -138,7 +139,9 @@ class Post19SceneController:
                     <= self.config.traffic_light_stop_margin_m + 0.4
                 )
 
-        pedestrian_clearance = self._pedestrian_clearance(observation)
+        pedestrian_clearance = self._pedestrian_clearance(
+            control_observation
+        )
         if pedestrian_clearance is not None:
             target_speed = min(
                 target_speed,
@@ -154,7 +157,7 @@ class Post19SceneController:
             )
 
         command = follower.step(
-            observation,
+            control_observation,
             target_speed_mps=target_speed,
             stop_at_route_end=True,
             cross_track_gain_per_m=(
@@ -177,6 +180,7 @@ class Post19SceneController:
         observation: Observation,
         follower: PurePursuitController,
     ) -> ControlCommand:
+        control_observation = self._route_to_target(observation)
         target_speed = self.config.green_light_speed_mps
         hold = False
         light_result = self._nearest_traffic_light(observation)
@@ -219,7 +223,7 @@ class Post19SceneController:
                 hold = True
 
         command = follower.step(
-            observation,
+            control_observation,
             target_speed_mps=target_speed,
             stop_at_route_end=True,
             cross_track_gain_per_m=(
@@ -244,12 +248,13 @@ class Post19SceneController:
         *,
         speed_mps: float,
     ) -> ControlCommand:
+        control_observation = self._route_to_target(observation)
         left_blinker_on, right_blinker_on = self._route_turn_signals(
-            observation,
+            control_observation,
             follower,
         )
         command = follower.step(
-            observation,
+            control_observation,
             target_speed_mps=speed_mps,
             stop_at_route_end=True,
             cross_track_gain_per_m=(
@@ -269,6 +274,26 @@ class Post19SceneController:
             command,
             left_blinker_on=left_blinker_on,
             right_blinker_on=right_blinker_on,
+        )
+
+    @staticmethod
+    def _route_to_target(
+        observation: Observation,
+    ) -> Observation:
+        target = observation.target_point
+        if target is None:
+            return observation
+        route = observation.route
+        if not route:
+            return replace(
+                observation,
+                route=(observation.ego.pose.position, target),
+            )
+        if route[-1].distance_to(target) <= 1e-6:
+            return observation
+        return replace(
+            observation,
+            route=(*route, target),
         )
 
     def _pedestrian_clearance(

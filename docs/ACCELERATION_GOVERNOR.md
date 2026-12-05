@@ -57,6 +57,9 @@ MetacarAdapter / simulator adapter
 | `max_acceleration_mps2` | `5.0` | 平台加速度警告观察阈值 |
 | `acceleration_soft_limit_mps2` | `3.0` | 实测加速度触发零油门的阈值 |
 | `acceleration_preempt_limit_mps2` | `2.5` | 一步趋势预测触发提前断油的阈值 |
+| `acceleration_target_mps2` | `2.5` | 在线响应模型允许的目标加速度 |
+| `acceleration_response_learning_rate` | `0.25` | 油门—加速度增益的在线学习率 |
+| `acceleration_response_safety_factor` | `1.1` | 观测增益的保守放大系数 |
 | `acceleration_hold_s` | `0.5` | 最近一次触发后的最短零油门时间 |
 | `throttle_rise_rate_per_s` | `0.2` | 正常前进时油门恢复的最大爬升率 |
 
@@ -86,9 +89,48 @@ predicted = acceleration + max(
    - 油门持续为 `0`
    - 保持时间从最近一次触发时重新计算
 4. 保持时间结束后
+   - 使用在线响应模型限制请求油门
    - 允许恢复油门
    - 每次上升不超过 `throttle_rise_rate_per_s * dt_s`
    - 发生限制时记录 `throttle_rate_limited`
+
+### 4.1 在线油门—加速度响应模型
+
+固定阈值只能判断“是否超限”，不能描述不同速度、坡度和转弯状态下相同的
+油门为何产生不同加速度。因此安全层同时维护一个跨场景在线模型：
+
+```text
+observed_gain =
+    measured_acceleration / previous_executed_throttle
+    * acceleration_response_safety_factor
+
+model_gain =
+    (1 - learning_rate) * model_gain
+    + learning_rate * observed_gain
+
+allowed_throttle =
+    acceleration_target_mps2 / model_gain
+```
+
+模型只在前进、低中速、上一帧无制动且确实执行过油门时更新。它不读取场景
+名称，也不为不同题号保存独立参数。`SafetySupervisor.reset()` 只重置当前
+episode 的转向、油门和保持计时，不清空已学习的响应增益。显式调用
+`clear_acceleration_model()` 才会重新学习。
+
+若上一帧没有制动、仍在使用油门但实测加速度接近零，模型会把观测增益下调，
+从而允许更多油门维持速度，避免一次高加速度样本永久导致低速或坡道动力不足。
+
+模型限制触发时记录 `acceleration_response_limited`。它位于实测阈值和趋势
+预测之后、油门爬升限制之前执行，因此最终命令仍满足硬限幅和保持时间。
+
+模型默认持久化到：
+
+```text
+records/acceleration_model.json
+```
+
+可通过 `--acceleration-model <path>` 指定其他路径。每局结束后保存，下一次
+启动或下一道连续场景开始时先加载历史模型，再继续在线更新。
 
 一步趋势预测来自 S17 的真实遥测：加速度已经由 `1.44` 升到 `2.79 m/s²`
 时，如果等待实测值超过 `3.0`，下一帧会达到 `5.46–8.91 m/s²`。提前预测
@@ -102,6 +144,7 @@ predicted = acceleration + max(
 | `acceleration_hold` | 实测加速度超过软阈值，进入零油门保持 | 是 |
 | `acceleration_preemptive_hold` | 一步趋势预测超过阈值，提前进入零油门保持 | 是 |
 | `throttle_rate_limited` | 油门恢复速度受到限制 | 是 |
+| `acceleration_response_limited` | 在线模型按实测响应反算允许油门 | 是 |
 | `overspeed` | 超速，强制制动 | 是 |
 | `obstacle_stop_distance` | 障碍物进入急停距离 | 是 |
 | `obstacle_slowdown` | 障碍物较近且车速过高 | 是 |
@@ -208,6 +251,8 @@ SceneAwareController / Post19SceneController
 6. 离线回放只能验证命令整形，不能替代真实车辆动力学实验。
 7. UI 一次只测一个场景。
 8. 将成功、失败、截图、`run_id` 和配置哈希写回训练清单。
+9. 检查 `records/acceleration_model.json` 是否持续更新；如要从零训练，应显式
+   删除或清空该文件并记录原因。
 
 ## 9. 已验证案例
 

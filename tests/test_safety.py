@@ -100,6 +100,26 @@ class SafetyTests(unittest.TestCase):
         self.assertEqual(decision.command.brake, 0.0)
         self.assertNotIn("obstacle_stop_distance", decision.reasons)
 
+    def test_parking_scene_uses_planned_path_clearance(self):
+        supervisor = SafetySupervisor(
+            SafetyConfig(
+                obstacle_stop_distance_m=3.0,
+                throttle_rise_rate_per_s=10.0,
+            )
+        )
+        decision = supervisor.apply(
+            ControlCommand(throttle=0.2),
+            observation(
+                speed=3.0,
+                obstacle=2.0,
+                scene_name="平行车道泊车",
+            ),
+            dt_s=0.1,
+        )
+        self.assertEqual(decision.command.throttle, 0.2)
+        self.assertEqual(decision.command.brake, 0.0)
+        self.assertNotIn("obstacle_stop_distance", decision.reasons)
+
     def test_safety_preserves_vehicle_lights(self):
         supervisor = SafetySupervisor()
 
@@ -269,6 +289,146 @@ class SafetyTests(unittest.TestCase):
 
         self.assertAlmostEqual(decision.command.throttle, 0.02)
         self.assertIn("throttle_rate_limited", decision.reasons)
+
+    def test_online_model_limits_throttle_from_measured_response(self):
+        supervisor = SafetySupervisor(
+            SafetyConfig(
+                acceleration_soft_limit_mps2=10.0,
+                acceleration_preempt_limit_mps2=10.0,
+                acceleration_target_mps2=2.5,
+                acceleration_response_learning_rate=1.0,
+                acceleration_response_safety_factor=1.0,
+                throttle_rise_rate_per_s=10.0,
+            )
+        )
+        supervisor.apply(
+            ControlCommand(throttle=0.01),
+            observation(speed=0.5, acceleration=0.0, timestamp=1.0),
+            dt_s=0.1,
+        )
+
+        modeled = supervisor.apply(
+            ControlCommand(throttle=0.05),
+            observation(speed=0.5, acceleration=1.0, timestamp=1.1),
+            dt_s=0.1,
+        )
+
+        self.assertAlmostEqual(modeled.command.throttle, 0.025)
+        self.assertIn(
+            "acceleration_response_limited",
+            modeled.reasons,
+        )
+
+    def test_online_response_model_persists_until_explicit_clear(self):
+        supervisor = SafetySupervisor(
+            SafetyConfig(
+                acceleration_soft_limit_mps2=10.0,
+                acceleration_preempt_limit_mps2=10.0,
+                acceleration_response_learning_rate=1.0,
+                acceleration_response_safety_factor=1.0,
+                throttle_rise_rate_per_s=10.0,
+            )
+        )
+        supervisor.apply(
+            ControlCommand(throttle=0.01),
+            observation(speed=0.5, acceleration=0.0, timestamp=1.0),
+            dt_s=0.1,
+        )
+        supervisor.apply(
+            ControlCommand(throttle=0.05),
+            observation(speed=0.5, acceleration=1.0, timestamp=1.1),
+            dt_s=0.1,
+        )
+
+        supervisor.reset()
+        persisted = supervisor.apply(
+            ControlCommand(throttle=0.05),
+            observation(speed=0.5, acceleration=0.0, timestamp=0.0),
+            dt_s=0.1,
+        )
+
+        self.assertEqual(persisted.command.throttle, 0.025)
+        self.assertIn(
+            "acceleration_response_limited",
+            persisted.reasons,
+        )
+
+        supervisor.clear_acceleration_model()
+        cleared = supervisor.apply(
+            ControlCommand(throttle=0.05),
+            observation(speed=0.5, acceleration=0.0, timestamp=0.1),
+            dt_s=0.1,
+        )
+        self.assertEqual(cleared.command.throttle, 0.05)
+        self.assertNotIn("acceleration_response_limited", cleared.reasons)
+
+    def test_acceleration_model_state_round_trip(self):
+        config = SafetyConfig(
+            acceleration_soft_limit_mps2=10.0,
+            acceleration_preempt_limit_mps2=10.0,
+            acceleration_response_learning_rate=1.0,
+            acceleration_response_safety_factor=1.0,
+            throttle_rise_rate_per_s=10.0,
+        )
+        supervisor = SafetySupervisor(config)
+        supervisor.apply(
+            ControlCommand(throttle=0.01),
+            observation(speed=0.5, acceleration=0.0, timestamp=1.0),
+            dt_s=0.1,
+        )
+        supervisor.apply(
+            ControlCommand(throttle=0.05),
+            observation(speed=0.5, acceleration=1.0, timestamp=1.1),
+            dt_s=0.1,
+        )
+
+        restored = SafetySupervisor(config)
+        restored.load_acceleration_model_state(
+            supervisor.acceleration_model_state()
+        )
+        decision = restored.apply(
+            ControlCommand(throttle=0.05),
+            observation(speed=0.5, acceleration=0.0, timestamp=0.0),
+            dt_s=0.1,
+        )
+
+        self.assertAlmostEqual(decision.command.throttle, 0.025)
+        self.assertIn("acceleration_response_limited", decision.reasons)
+
+    def test_online_model_relaxes_after_low_acceleration_response(self):
+        supervisor = SafetySupervisor(
+            SafetyConfig(
+                acceleration_soft_limit_mps2=10.0,
+                acceleration_preempt_limit_mps2=10.0,
+                acceleration_response_learning_rate=1.0,
+                acceleration_response_safety_factor=1.0,
+                throttle_rise_rate_per_s=10.0,
+            )
+        )
+        supervisor.apply(
+            ControlCommand(throttle=0.01),
+            observation(speed=0.5, acceleration=0.0, timestamp=1.0),
+            dt_s=0.1,
+        )
+        supervisor.apply(
+            ControlCommand(throttle=0.01),
+            observation(speed=0.5, acceleration=1.0, timestamp=1.1),
+            dt_s=0.1,
+        )
+        supervisor.apply(
+            ControlCommand(throttle=0.01),
+            observation(speed=0.5, acceleration=0.0, timestamp=1.2),
+            dt_s=0.1,
+        )
+
+        relaxed = supervisor.apply(
+            ControlCommand(throttle=0.05),
+            observation(speed=0.5, acceleration=0.0, timestamp=1.3),
+            dt_s=0.1,
+        )
+
+        self.assertEqual(relaxed.command.throttle, 0.05)
+        self.assertNotIn("acceleration_response_limited", relaxed.reasons)
 
 
 if __name__ == "__main__":

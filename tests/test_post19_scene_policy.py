@@ -253,6 +253,24 @@ class Post19ScenePolicyTests(unittest.TestCase):
         self.assertAlmostEqual(command.throttle, 0.025)
         self.assertTrue(command.right_blinker_on)
 
+    def test_post19_route_extends_to_authoritative_target(self):
+        target = Vec2(30.0, 0.0)
+        follower = FixedCommandFollower(ControlCommand())
+        current = observation(
+            "有行人右转",
+            route=(Vec2(0.0, 0.0), Vec2(10.0, 0.0)),
+            target=target,
+        )
+        controller = SceneAwareController(follower)
+        controller.reset(current)
+
+        controller.step(current)
+
+        self.assertEqual(
+            follower.last_observation.route[-1],
+            target,
+        )
+
     def test_green_light_scene_holds_when_intersection_is_blocked(self):
         blocked_vehicle = ObstacleObservation(
             id=6,

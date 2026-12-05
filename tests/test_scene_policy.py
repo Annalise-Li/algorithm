@@ -572,6 +572,7 @@ class ScenePolicyTests(unittest.TestCase):
                     kind="CAR",
                     position=car_position,
                     heading_rad=car_heading,
+                    length_m=4.0,
                     width_m=car_width,
                 )
                 follower = FixedCommandFollower(ControlCommand())
@@ -611,6 +612,7 @@ class ScenePolicyTests(unittest.TestCase):
             id=1,
             kind="CAR",
             position=car_position,
+            length_m=4.0,
             width_m=1.8,
         )
         follower = FixedCommandFollower(ControlCommand())
@@ -627,18 +629,13 @@ class ScenePolicyTests(unittest.TestCase):
 
         controller.step(current)
 
-        projection = project_point_to_polyline(
-            car_position,
-            follower.last_observation.route,
-        )
-        required_clearance = (
-            (1.8 + 1.8) / 2.0
-            + controller.config.parking_avoidance_margin_m
-        )
-        self.assertIsNotNone(projection)
-        self.assertGreaterEqual(
-            projection.distance_m,
-            required_clearance,
+        self.assertFalse(
+            _route_intersects_car(
+                follower.last_observation.route,
+                car_position,
+                0.0,
+                1.8,
+            )
         )
 
     def test_slope_parking_compensates_for_short_stop(self):
