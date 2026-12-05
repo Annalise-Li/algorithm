@@ -304,15 +304,15 @@
       "base_score": 200,
       "max_score": 210,
       "split": "test",
-      "status": "pending_ui",
-      "latest_score": null,
+      "status": "partial_score_observed",
+      "latest_score": 158.72,
       "confirmed_full_score_runs": 0,
       "training_ready": false,
       "required_capabilities": ["overtake", "lane_hold", "lane_return", "traffic_check"],
       "risk_tags": ["collision", "early_return", "wrong_lane", "road_edge"],
-      "run_ids": [],
-      "static_scene_snapshots": [],
-      "notes": "Holdout from the preliminary training split."
+      "run_ids": ["20261205T074951Z-27620"],
+      "static_scene_snapshots": ["records/20261205T074951Z-27620/scene_static.json"],
+      "notes": "Lead collision occurred when the extra lane change started at a 5.94 m gap. Late multi-lane return also produced a road-edge penalty."
     },
     {
       "number": 16,
@@ -532,6 +532,64 @@
     }
   ],
   "experiment_runs": [
+    {
+      "run_id": "20261205T074951Z-27620",
+      "scene_id": "s15_complex_overtake",
+      "purpose": "tuning",
+      "status": "failed",
+      "started_at_utc": "2026-12-05T07:49:51Z",
+      "git_branch": "feature/scenes-20-27",
+      "git_commit": "74090ec",
+      "config_hash": "9E05CA94000BA442D94F4496E0FB9332D294145529B3640E0CADD02072193282",
+      "sdk_version": "0.4.0",
+      "command": "$env:PYTHONPATH='src'; .\\.venv\\Scripts\\python.exe -m aic_drive --adapter metacar --sessions 1",
+      "score": 158.72,
+      "success": false,
+      "penalties": [
+        "collision: 1",
+        "acceleration_limit: warning at collision",
+        "road_edge: 1"
+      ],
+      "metrics": {
+        "duration_s": 33.299202,
+        "max_speed_mps": 4.867,
+        "max_abs_acceleration_mps2": 102.41426480117178,
+        "minimum_obstacle_distance_m": 0.0,
+        "final_stop_error_m": 1.9536888186523495,
+        "collision_count": 1,
+        "red_light_violation_count": 0,
+        "road_edge_penalty_count": 1,
+        "timeout": false
+      },
+      "artifacts": {
+        "run_dir": "records/20261205T074951Z-27620/",
+        "scene_static_path": "records/20261205T074951Z-27620/scene_static.json",
+        "score_screenshot_path": "records/20261205T074951Z-27620/score.png",
+        "video_path": "",
+        "notes_path": "records/20261205T074951Z-27620/notes.md"
+      },
+      "changes": [
+        {
+          "parameter": "complex_overtake_blocked_gap_m",
+          "old_value": 6.0,
+          "new_value": 20.0,
+          "reason": "Start the extra lane change early enough to complete it before reaching the blocked lead."
+        },
+        {
+          "parameter": "complex_overtake_clear_hold_s",
+          "old_value": null,
+          "new_value": 0.5,
+          "reason": "Ignore transient forward-corridor gaps before returning."
+        },
+        {
+          "parameter": "overtake_return_lateral_rate_mps",
+          "old_value": null,
+          "new_value": 2.0,
+          "reason": "Limit lateral motion during multi-lane return to avoid crossing lane markings too quickly."
+        }
+      ],
+      "notes": "The first collision occurred at 15:50:02 when the lane shift had moved only about 0.5 m while the lead gap fell below 5 m. The road-edge warning occurred at 15:50:23 during the late multi-lane return."
+    },
     {
       "run_id": "20261205T030142Z-22972",
       "scene_id": "s10_speed_limit",

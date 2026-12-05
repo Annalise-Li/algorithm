@@ -99,8 +99,10 @@ class ScenePolicyConfig:
     overtake_max_throttle: float = 0.20
     overtake_curve_max_throttle: float = 0.15
     overtake_return_max_throttle: float = 0.025
+    overtake_return_lateral_rate_mps: float = 2.0
     complex_overtake_extra_lane_offset_m: float = 10.0
-    complex_overtake_blocked_gap_m: float = 6.0
+    complex_overtake_blocked_gap_m: float = 20.0
+    complex_overtake_clear_hold_s: float = 0.5
     roundabout_curve_lookahead_m: float = 5.0
     auxiliary_road_curve_lookahead_m: float = 4.0
     roundabout_curvature_lookahead_m: float = 12.0
@@ -156,6 +158,7 @@ class SceneAwareController:
         self._overtake_started_s = 0.0
         self._overtake_return_started_s: float | None = None
         self._overtake_extra_lane_started_s: float | None = None
+        self._overtake_clear_started_s: float | None = None
         self._corner_steering_throttle_active = False
         self._active_stop_sign: Vec2 | None = None
         self._stop_sign_hold_started_s: float | None = None
@@ -169,6 +172,7 @@ class SceneAwareController:
         self._overtake_started_s = 0.0
         self._overtake_return_started_s = None
         self._overtake_extra_lane_started_s = None
+        self._overtake_clear_started_s = None
         self._corner_steering_throttle_active = False
         self._active_stop_sign = None
         self._stop_sign_hold_started_s = None
@@ -271,10 +275,30 @@ class SceneAwareController:
                 if (
                     self._overtake_return_started_s is None
                     and elapsed_s >= self.config.overtake_min_hold_s
-                    and gap is None
-                    and remaining_m <= self.config.overtake_merge_zone_m
                 ):
-                    self._overtake_return_started_s = observation.timestamp_s
+                    if "复杂路况超车" in scene_name:
+                        if gap is None:
+                            if self._overtake_clear_started_s is None:
+                                self._overtake_clear_started_s = (
+                                    observation.timestamp_s
+                                )
+                            if (
+                                observation.timestamp_s
+                                - self._overtake_clear_started_s
+                                >= self.config.complex_overtake_clear_hold_s
+                            ):
+                                self._overtake_return_started_s = (
+                                    observation.timestamp_s
+                                )
+                        else:
+                            self._overtake_clear_started_s = None
+                    elif (
+                        gap is None
+                        and remaining_m <= self.config.overtake_merge_zone_m
+                    ):
+                        self._overtake_return_started_s = (
+                            observation.timestamp_s
+                        )
                 return_elapsed_s = (
                     None
                     if self._overtake_return_started_s is None
@@ -781,10 +805,18 @@ class SceneAwareController:
             elapsed_s * self.config.overtake_offset_rate_mps,
         )
         if return_elapsed_s is not None:
+            return_duration = max(
+                self.config.overtake_return_s,
+                lane_offset
+                / max(
+                    self.config.overtake_return_lateral_rate_mps,
+                    1e-6,
+                ),
+            )
             return_offset = (
                 return_elapsed_s
                 * lane_offset
-                / max(self.config.overtake_return_s, 1e-6)
+                / max(return_duration, 1e-6)
             )
             offset = max(0.0, lane_offset - return_offset)
         if (

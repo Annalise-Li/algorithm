@@ -96,7 +96,7 @@ Additional development observations:
 | 环岛驶入、驶出 | 110.00 | Full score; no acceleration or road-edge penalty |
 | 左侧车道超车 | 110.00 | Full score; no collision or acceleration warning |
 | 辅路驶入、驶出 | 110.00 | Completed |
-| 复杂路况超车 | Pending UI test | Uses the overtake state machine with a lower-speed profile |
+| 复杂路况超车 | 158.72 | One collision during the second lane change and one road-edge penalty during return |
 | 上下坡驻车 | Pending UI test | Uses the authoritative scene endpoint and parks in P |
 | 丁字路口通行 | Pending UI test | Uses straight traffic-light state and intersection braking |
 | 十字路口通行 | Pending UI test | Uses straight traffic-light state and intersection braking |
@@ -176,6 +176,11 @@ so `total_reward` in the terminal remains an internal placeholder.
   stay in the overtaking lane if the lead vehicle is still alongside.
 - Increased the overtake throttle gain so the pass can complete before the
   route-end merge zone.
+- Start the complex-overtake extra lane change at approximately 20 m from a
+  blocked lead instead of 6 m, and require a stable clear corridor before
+  returning.
+- Scale the return duration with total lane offset so multi-lane returns do not
+  cross lane markings at excessive lateral speed.
 - Limit throttle to 0.025 while merging back to the original lane; recorded
   collisions and acceleration spikes occurred while the steering angle was
   still large during this phase.

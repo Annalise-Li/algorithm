@@ -242,6 +242,38 @@ class ScenePolicyTests(unittest.TestCase):
 
         self.assertAlmostEqual(lane_offset, 6.0)
 
+    def test_complex_overtake_waits_for_stable_clear_corridor(self):
+        controller = self.make_controller()
+        controller.step(
+            observation(
+                "复杂路况超车",
+                gap=10.0,
+                lateral=0.0,
+                timestamp=0.0,
+            )
+        )
+        for timestamp in (6.0, 6.2):
+            controller.step(
+                observation(
+                    "复杂路况超车",
+                    gap=None,
+                    lateral=None,
+                    timestamp=timestamp,
+                )
+            )
+
+        self.assertIsNone(controller._overtake_return_started_s)
+        controller.step(
+            observation(
+                "复杂路况超车",
+                gap=None,
+                lateral=None,
+                timestamp=6.6,
+            )
+        )
+
+        self.assertIsNotNone(controller._overtake_return_started_s)
+
     def test_overtake_does_not_return_when_lead_leaves_forward_corridor(self):
         controller = self.make_controller()
         controller.step(
@@ -326,6 +358,18 @@ class ScenePolicyTests(unittest.TestCase):
 
         self.assertAlmostEqual(blocked, 4.0)
         self.assertLess(returning, 4.0)
+
+    def test_complex_overtake_return_scales_with_lane_offset(self):
+        controller = self.make_controller()
+
+        offset = controller._overtake_offset(
+            elapsed_s=10.0,
+            remaining_m=20.0,
+            return_elapsed_s=1.0,
+            lane_offset=10.0,
+        )
+
+        self.assertAlmostEqual(offset, 8.0)
 
     def test_overtake_return_caps_throttle(self):
         follower = FixedCommandFollower(
