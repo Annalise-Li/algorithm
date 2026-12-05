@@ -117,6 +117,8 @@ class ScenePolicyConfig:
     t_junction_corner_max_throttle: float = 0.0
     parking_cross_track_gain_per_m: float = 1.0
     t_junction_cross_track_gain_per_m: float = 1.0
+    t_junction_creep_speed_mps: float = 0.8
+    t_junction_creep_throttle: float = 0.01
     intersection_cross_track_gain_per_m: float = 2.0
     unprotected_left_cross_track_gain_per_m: float = 2.5
     intersection_max_lateral_acceleration_mps2: float = 4.0
@@ -131,13 +133,14 @@ class ScenePolicyConfig:
     parking_stop_tolerance_m: float = 0.25
     parking_stop_speed_mps: float = 0.20
     parking_terminal_approach_m: float = 2.0
+    parking_complete_tolerance_m: float = 0.15
     slope_parking_stop_compensation_m: float = 0.4
     intersection_max_brake: float = 0.40
     traffic_light_slowdown_m: float = 30.0
-    traffic_light_stop_m: float = 0.8
+    traffic_light_stop_m: float = 2.5
     traffic_light_decel_mps2: float = 1.0
     traffic_light_green_margin_s: float = 0.0
-    traffic_light_launch_max_throttle: float = 0.02
+    traffic_light_launch_max_throttle: float = 0.01
     traffic_light_launch_release_speed_mps: float = 0.8
     intersection_hold_brake: float = 0.08
     stop_sign_slowdown_m: float = 12.0
@@ -166,6 +169,7 @@ class SceneAwareController:
         self._overtake_clear_started_s: float | None = None
         self._corner_steering_throttle_active = False
         self._traffic_light_launch_throttle_active = False
+        self._parking_complete = False
         self._active_stop_sign: Vec2 | None = None
         self._stop_sign_hold_started_s: float | None = None
         self._handled_stop_signs: set[Vec2] = set()
@@ -181,6 +185,7 @@ class SceneAwareController:
         self._overtake_clear_started_s = None
         self._corner_steering_throttle_active = False
         self._traffic_light_launch_throttle_active = False
+        self._parking_complete = False
         self._active_stop_sign = None
         self._stop_sign_hold_started_s = None
         self._handled_stop_signs.clear()
@@ -205,6 +210,21 @@ class SceneAwareController:
         is_crossroad = "十字路口" in normalized_scene_name
         is_unprotected_left = "无保护左转" in normalized_scene_name
         is_intersection = is_t_junction or is_crossroad or is_unprotected_left
+        if is_parking and observation.target_point is not None:
+            target_distance = observation.ego.pose.position.distance_to(
+                observation.target_point
+            )
+            if (
+                self._parking_complete
+                or (
+                    target_distance
+                    <= self.config.parking_complete_tolerance_m
+                    and observation.ego.speed_mps
+                    <= self.config.parking_stop_speed_mps
+                )
+            ):
+                self._parking_complete = True
+                return ControlCommand(brake=1.0, gear="P")
         stop_at_route_end = (
             "连续场景" not in scene_name
             and not is_follow
@@ -688,6 +708,17 @@ class SceneAwareController:
                     corner_throttle_limit,
                 ),
             )
+            if (
+                is_t_junction
+                and observation.ego.speed_mps
+                < self.config.t_junction_creep_speed_mps
+                and command.brake <= 0.01
+                and command.throttle <= 0.01
+            ):
+                command = replace(
+                    command,
+                    throttle=self.config.t_junction_creep_throttle,
+                )
         if traffic_light_hold and observation.ego.speed_mps <= 0.15:
             self._traffic_light_launch_throttle_active = True
         elif (
@@ -716,7 +747,10 @@ class SceneAwareController:
                 command = replace(
                     command,
                     throttle=0.0,
-                    brake=self.config.intersection_hold_brake,
+                    brake=max(
+                        command.brake,
+                        self.config.intersection_hold_brake,
+                    ),
                 )
         return replace(
             command,

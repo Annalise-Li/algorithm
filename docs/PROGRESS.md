@@ -96,10 +96,10 @@ Additional development observations:
 | 环岛驶入、驶出 | 110.00 | Full score; no acceleration or road-edge penalty |
 | 左侧车道超车 | 110.00 | Full score; no collision or acceleration warning |
 | 辅路驶入、驶出 | 110.00 | Completed |
-| 复杂路况超车 | 158.72 | One collision during the second lane change and one road-edge penalty during return |
-| 上下坡驻车 | 194.41 | Acceleration and parking-position penalties; vehicle rolled backward after completion |
-| 丁字路口通行 | 180.00 | Turn overshoot caused acceleration and road-edge penalties |
-| 十字路口通行 | 177.96 | Crossed on red after green expired and accelerated too quickly on resume |
+| 复杂路况超车 | 210.00 | Full score; collision and road-edge penalties removed |
+| 上下坡驻车 | 200.00 | Exact target stop in P; one acceleration warning after compensated target re-engaged D |
+| 丁字路口通行 | No score | Two retests stalled at zero speed in the middle of the turn |
+| 十字路口通行 | 188.71 | Red-light line penalty and two acceleration warnings |
 | 无保护左转 | 210.00 | Full score; existing unprotected-left policy retained |
 | 有行人右转 | Pending UI test | Yields to pedestrians near the route and obeys the right-turn signal |
 | 垂直车道泊车 | Pending UI test | Reuses the shared parking route and stop profile |
@@ -196,6 +196,8 @@ so `total_reward` in the terminal remains an internal placeholder.
   navigation route ends short of it.
 - Compensate for the measured 0.4 m uphill-parking shortfall and send a final
   park command when the adapter closes after scene completion.
+- Latch park mode after reaching the real target; the compensated stop point
+  previously allowed a brief D re-engagement at the destination.
 - Reuse the roundabout steering-throttle hysteresis for T-junctions so full
   steering cannot continue building speed through the turn.
 - Reduce the T-junction cruise speed to 2.2 m/s and hold zero throttle while
@@ -203,11 +205,17 @@ so `total_reward` in the terminal remains an internal placeholder.
   rose to 2.5 m/s at full steering.
 - Reduce the T-junction cross-track gain from 3.0 to 1.0; the failed run had a
   1.78 m lateral error, enough for the old gain alone to saturate steering.
+- Add a 0.01 throttle creep below 0.8 m/s while the T-junction steering guard is
+  active; the failed vehicle stopped at zero speed in the middle of the turn.
 - Use the stop-line distance and green remaining time to begin braking before a
   signal changes, rather than reacting only after it turns red.
 - Use a 1.0 m/s^2 green-light braking profile without an artificial safety
   margin that causes the vehicle to stop when it could still clear the signal.
-- Cap throttle after a signal hold to 0.02 until the vehicle reaches 0.8 m/s,
+- Keep the controller's stronger braking request while approaching a red light
+  instead of replacing it with the 0.08 holding brake.
+- Reserve 2.5 m before the stop line for the vehicle body and stop the vehicle
+  center before that buffer is crossed.
+- Cap throttle after a signal hold to 0.01 until the vehicle reaches 0.8 m/s,
   preventing the observed green-light launch acceleration spike.
 - Added a separate, lower-speed profile for complex-road overtaking.
 - Added structured obstacle observations, including kind, pose, dimensions,

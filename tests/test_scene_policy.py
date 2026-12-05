@@ -413,7 +413,7 @@ class ScenePolicyTests(unittest.TestCase):
             )
         )
 
-        self.assertEqual(before_compensated_target.gear, "D")
+        self.assertEqual(before_compensated_target.gear, "P")
         self.assertEqual(command.gear, "P")
         self.assertEqual(command.brake, 1.0)
 
@@ -466,6 +466,31 @@ class ScenePolicyTests(unittest.TestCase):
         self.assertIsNotNone(stop_point)
         self.assertAlmostEqual(stop_point.y, -80.4)
 
+    def test_parking_latches_park_after_reaching_target(self):
+        controller = self.make_controller()
+        target = Vec2(20.0, 0.0)
+
+        reached = controller.step(
+            observation(
+                "上下坡驻车",
+                x=20.01,
+                speed=0.05,
+                target=target,
+            )
+        )
+        repeated = controller.step(
+            observation(
+                "上下坡驻车",
+                x=19.0,
+                speed=0.5,
+                target=target,
+            )
+        )
+
+        self.assertEqual(reached.gear, "P")
+        self.assertEqual(repeated.gear, "P")
+        self.assertEqual(repeated.brake, 1.0)
+
     def test_t_junction_uses_corner_throttle_guard(self):
         follower = FixedCommandFollower(
             ControlCommand(throttle=0.2, steering=-0.4)
@@ -473,9 +498,30 @@ class ScenePolicyTests(unittest.TestCase):
         controller = SceneAwareController(follower)
         controller.reset(observation("丁字路口通行"))
 
-        command = controller.step(observation("丁字路口通行"))
+        command = controller.step(
+            observation(
+                "丁字路口通行",
+                speed=1.5,
+            )
+        )
 
         self.assertAlmostEqual(command.throttle, 0.0)
+
+    def test_t_junction_creeps_when_turn_stalls(self):
+        follower = FixedCommandFollower(
+            ControlCommand(throttle=0.0, steering=-0.4)
+        )
+        controller = SceneAwareController(follower)
+        controller.reset(observation("丁字路口通行"))
+
+        command = controller.step(
+            observation(
+                "丁字路口通行",
+                speed=0.0,
+            )
+        )
+
+        self.assertAlmostEqual(command.throttle, 0.01)
 
     def test_crossroad_stops_for_red_light(self):
         controller = self.make_controller()
@@ -532,12 +578,13 @@ class ScenePolicyTests(unittest.TestCase):
             straight_state="RED",
             left_state="RED",
             right_state="RED",
+            stop_line=Vec2(20.0, 0.0),
         )
 
         command = controller.step(
             observation(
                 "十字路口通行",
-                x=19.3,
+                x=18.0,
                 speed=0.05,
                 traffic_lights=(light,),
             )
@@ -639,7 +686,7 @@ class ScenePolicyTests(unittest.TestCase):
         )
 
         self.assertEqual(held.gear, "P")
-        self.assertAlmostEqual(launched.throttle, 0.02)
+        self.assertAlmostEqual(launched.throttle, 0.01)
 
     def test_stop_sign_holds_once_then_releases(self):
         controller = self.make_controller()
