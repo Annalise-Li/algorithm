@@ -749,11 +749,17 @@ class SceneAwareController:
                 ),
             )
         elif is_crossroad:
+            crossroad_throttle_limit = (
+                self.config.traffic_light_launch_max_throttle
+                if observation.ego.speed_mps
+                < self.config.traffic_light_launch_release_speed_mps
+                else self.config.crossroad_max_throttle
+            )
             command = replace(
                 command,
                 throttle=min(
                     command.throttle,
-                    self.config.crossroad_max_throttle,
+                    crossroad_throttle_limit,
                 ),
             )
         if is_overtake and returning:

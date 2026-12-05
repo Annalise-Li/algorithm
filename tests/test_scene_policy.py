@@ -959,6 +959,22 @@ class ScenePolicyTests(unittest.TestCase):
             )
         )
 
+        self.assertAlmostEqual(command.throttle, 0.005)
+
+    def test_crossroad_releases_normal_throttle_above_launch_speed(self):
+        follower = FixedCommandFollower(
+            ControlCommand(throttle=0.2, steering=0.0)
+        )
+        controller = SceneAwareController(follower)
+        controller.reset(observation("十字路口通行"))
+
+        command = controller.step(
+            observation(
+                "十字路口通行",
+                speed=2.5,
+            )
+        )
+
         self.assertAlmostEqual(command.throttle, 0.02)
 
     def test_stop_sign_holds_once_then_releases(self):
