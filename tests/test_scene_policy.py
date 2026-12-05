@@ -1,14 +1,31 @@
 import unittest
 
-from aic_drive.control.pure_pursuit import PurePursuitController
+from aic_drive.control.pure_pursuit import (
+    PurePursuitConfig,
+    PurePursuitController,
+)
 from aic_drive.control.scene_policy import SceneAwareController
 from aic_drive.domain import (
+    ControlCommand,
     EgoState,
     Observation,
     Pose2D,
     TrafficLightObservation,
     Vec2,
 )
+
+
+class FixedCommandFollower:
+    config = PurePursuitConfig(max_speed_mps=8.33)
+
+    def __init__(self, command):
+        self.command = command
+
+    def reset(self, observation):
+        pass
+
+    def step(self, observation, **kwargs):
+        return self.command
 
 
 def observation(
@@ -127,6 +144,20 @@ class ScenePolicyTests(unittest.TestCase):
         self.assertEqual(controller._scene_speed("丁字路口通行"), 3.2)
         self.assertEqual(controller._scene_speed("十字路口通行"), 4.5)
         self.assertEqual(controller._scene_speed("无保护左转"), 3.2)
+
+    def test_roundabout_caps_throttle_when_steering_is_high(self):
+        for steering, expected_throttle in ((0.2, 0.4), (0.8, 0.08)):
+            with self.subTest(steering=steering):
+                follower = FixedCommandFollower(
+                    ControlCommand(throttle=0.4, steering=steering)
+                )
+                controller = SceneAwareController(follower)
+                controller.reset(observation("环岛驶入、驶出"))
+
+                command = controller.step(observation("环岛驶入、驶出"))
+
+                self.assertAlmostEqual(command.throttle, expected_throttle)
+                self.assertAlmostEqual(command.steering, steering)
 
     def test_lane_change_scene_uses_right_signal(self):
         controller = self.make_controller()

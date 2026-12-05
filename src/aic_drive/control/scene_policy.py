@@ -107,6 +107,8 @@ class ScenePolicyConfig:
     auxiliary_road_max_brake: float = 0.15
     roundabout_throttle_speed_gain_per_mps: float = 0.12
     roundabout_max_throttle: float = 0.40
+    roundabout_steering_throttle_threshold: float = 0.35
+    roundabout_steering_max_throttle: float = 0.08
     parking_cross_track_gain_per_m: float = 1.0
     t_junction_cross_track_gain_per_m: float = 3.0
     intersection_cross_track_gain_per_m: float = 2.0
@@ -567,6 +569,18 @@ class SceneAwareController:
             curve_max_throttle=curve_throttle_limit,
             curve_lookahead_m=curve_lookahead,
         )
+        if (
+            is_roundabout
+            and abs(command.steering)
+            >= self.config.roundabout_steering_throttle_threshold
+        ):
+            command = replace(
+                command,
+                throttle=min(
+                    command.throttle,
+                    self.config.roundabout_steering_max_throttle,
+                ),
+            )
         if hold_for_intersection:
             if observation.ego.speed_mps <= 0.15:
                 command = replace(

@@ -80,7 +80,7 @@ Additional development observations:
 |---|---|---|
 | 限速行驶 | 100.00 | Completed in 19.57 s with no overspeed penalty |
 | 车辆变道 | 110.00 | Completed after bypassing the adjacent-lane cone stop |
-| 环岛驶入、驶出 | 80.00 | Three road-edge warnings from left/right steering oscillation |
+| 环岛驶入、驶出 | 100.00 | Two acceleration-limit warnings; no road-edge penalty |
 | 左侧车道超车 | Retest required | Returned to the blocked lane too early and timed out behind the lead car |
 | 辅路驶入、驶出 | 110.00 | Completed |
 | 复杂路况超车 | Pending UI test | Uses the overtake state machine with a lower-speed profile |
@@ -142,6 +142,9 @@ so `total_reward` in the terminal remains an internal placeholder.
 - Removed roundabout cross-track steering feedback, increased its cruise speed,
   and retained smooth pure-pursuit steering. Replay simulation showed zero
   steering direction reversals and approximately 0.93 m maximum path deviation.
+- Capped roundabout throttle at 0.08 while absolute steering remains at least
+  0.35, preventing throttle jumps at the entry and exit when curvature
+  temporarily falls below the prediction threshold.
 - Triggered left overtaking from 30 m behind the lead car, expanded overtaking
   observation to 10 m laterally, and disabled route-end braking while passing.
 - Kept the overtaking lane active until the lead car disappears from the forward
@@ -201,7 +204,7 @@ Git. They can be analyzed directly from the workspace.
 
 1. Keep scenes 1-9 protected on `feature/foundation`.
 2. UI-test scenes 10-14 on `feature/scenes-10-19`.
-3. Re-test scenes 12 and 13 in SmartCar after the oscillation and overtake fixes.
+3. Re-test scene 12 after the high-steering throttle fix, then retest scene 13.
 4. Run first UI tests for scenes 15-19 and collect their route/telemetry records.
 5. Re-run the full regression only after another code audit.
 

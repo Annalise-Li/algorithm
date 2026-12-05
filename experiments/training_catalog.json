@@ -231,14 +231,14 @@
       "max_score": 110,
       "split": "train",
       "status": "partial_score_observed",
-      "latest_score": 80.0,
+      "latest_score": 100.0,
       "confirmed_full_score_runs": 0,
       "training_ready": false,
       "required_capabilities": ["roundabout_tracking", "route_progress"],
-      "risk_tags": ["road_edge", "steering_oscillation", "tracking_error"],
-      "run_ids": [],
-      "static_scene_snapshots": [],
-      "notes": "Previous run had road-edge warnings from steering oscillation."
+      "risk_tags": ["acceleration_limit", "steering_oscillation", "tracking_error"],
+      "run_ids": ["20261205T021743Z-11528"],
+      "static_scene_snapshots": ["records/20261205T021743Z-11528/scene_static.json"],
+      "notes": "Reached 100 with two acceleration-limit warnings at roundabout entry and exit; no road-edge penalty."
     },
     {
       "number": 13,
@@ -511,7 +511,43 @@
       "notes": "Holdout for cut-out and merge generalization."
     }
   ],
-  "experiment_runs": [],
+  "experiment_runs": [
+    {
+      "run_id": "20261205T021743Z-11528",
+      "scene_id": "s12_roundabout",
+      "purpose": "tuning",
+      "status": "completed",
+      "started_at_utc": "2026-12-05T02:17:43Z",
+      "git_branch": "feature/scenes-10-19",
+      "git_commit": "60ed2f4",
+      "config_hash": "9E05CA94000BA442D94F4496E0FB9332D294145529B3640E0CADD02072193282",
+      "sdk_version": "0.4.0",
+      "command": "$env:PYTHONPATH='src'; .\\.venv\\Scripts\\python.exe -m aic_drive --adapter metacar --sessions 1",
+      "score": 100.0,
+      "success": false,
+      "penalties": ["acceleration_limit: 2 UI warnings"],
+      "metrics": {
+        "duration_s": 97.471,
+        "max_speed_mps": 4.89,
+        "max_abs_acceleration_mps2": 16.921692169220826,
+        "minimum_obstacle_distance_m": null,
+        "final_stop_error_m": null,
+        "collision_count": 0,
+        "red_light_violation_count": 0,
+        "road_edge_penalty_count": 0,
+        "timeout": false
+      },
+      "artifacts": {
+        "run_dir": "records/20261205T021743Z-11528/",
+        "scene_static_path": "records/20261205T021743Z-11528/scene_static.json",
+        "score_screenshot_path": "records/20261205T021743Z-11528/score.png",
+        "video_path": "",
+        "notes_path": "records/20261205T021743Z-11528/notes.md"
+      },
+      "changes": [],
+      "notes": "Mission completed within 100 s. Steering remained visually acceptable and lane offset did not trigger a platform penalty. Throttle jumped from 0.019 to 0.20 near the exit while steering was still about 0.79, causing the final acceleration warning."
+    }
+  ],
   "run_record_template": {
     "run_id": "",
     "scene_id": "",
