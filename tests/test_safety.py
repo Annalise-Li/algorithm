@@ -178,17 +178,20 @@ class SafetyTests(unittest.TestCase):
 
     def test_rising_acceleration_trend_holds_before_soft_limit(self):
         supervisor = SafetySupervisor(
-            SafetyConfig(acceleration_soft_limit_mps2=3.0)
+            SafetyConfig(
+                acceleration_soft_limit_mps2=3.0,
+                acceleration_preempt_limit_mps2=2.5,
+            )
         )
         supervisor.apply(
             ControlCommand(throttle=0.01),
-            observation(acceleration=1.4, timestamp=1.0),
+            observation(acceleration=0.4, timestamp=1.0),
             dt_s=0.03,
         )
 
         decision = supervisor.apply(
             ControlCommand(throttle=0.01),
-            observation(acceleration=2.7, timestamp=1.03),
+            observation(acceleration=1.6, timestamp=1.03),
             dt_s=0.03,
         )
 

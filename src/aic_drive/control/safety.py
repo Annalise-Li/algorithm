@@ -14,6 +14,7 @@ class SafetyConfig:
     max_speed_mps: float = 8.33
     max_acceleration_mps2: float = 5.0
     acceleration_soft_limit_mps2: float = 3.0
+    acceleration_preempt_limit_mps2: float = 2.5
     acceleration_hold_s: float = 0.5
     throttle_rise_rate_per_s: float = 0.2
     max_steering_rate_per_s: float = 4.0
@@ -76,7 +77,10 @@ class SafetySupervisor:
                 timestamp_s + self.config.acceleration_hold_s,
                 self._acceleration_hold_until_s or timestamp_s,
             )
-        elif predicted_acceleration > self.config.acceleration_soft_limit_mps2:
+        elif predicted_acceleration > min(
+            self.config.acceleration_soft_limit_mps2,
+            self.config.acceleration_preempt_limit_mps2,
+        ):
             reason = "acceleration_preemptive_hold"
             self._acceleration_hold_until_s = max(
                 timestamp_s + self.config.acceleration_hold_s,

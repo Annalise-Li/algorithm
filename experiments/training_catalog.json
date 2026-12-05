@@ -107,6 +107,29 @@
         }
       },
       "notes": "UI validation is still required. The old observed acceleration samples remain in the evidence runs; replay only proves that the new command shaper removes the recorded throttle steps and preempts the rising S17 trend."
+    },
+    {
+      "finding_id": "acceleration_preempt_trigger_arrived_one_frame_late",
+      "scene_ids": ["s17_t_junction"],
+      "run_ids": ["20261205T130021Z-12824"],
+      "root_cause": "The command reached zero throttle before both peaks, but the one-step prediction did not trigger at 2.82 m/s^2 at startup or 2.76 m/s^2 in the turn because the prediction threshold was 3.0 m/s^2.",
+      "fix": "Keep the 3.0 m/s^2 measured hold threshold, but lower only the one-step prediction threshold to 2.5 m/s^2.",
+      "config_hash_before": "618E1705E16B2E63C88ECBC5E1E2A4730B7647DC57F8138C68BDCCA612A03BBE",
+      "config_hash_after": "28DA27AF499A47A129CB348C24B6113D2E3D5E9535DCDFFC6C8C02F33A0C6212",
+      "changes": [
+        {
+          "parameter": "acceleration_preempt_limit_mps2",
+          "old_value": null,
+          "new_value": 2.5
+        }
+      ],
+      "offline_validation": {
+        "startup_hold_step_before": 13,
+        "startup_hold_step_after": 12,
+        "turn_hold_step_before": 807,
+        "turn_hold_step_after": 805
+      },
+      "notes": "Observed peaks occurred after throttle was already zero: 5.24 m/s^2 at 0.50 s and 5.61 m/s^2 at 26.99 s. The fix only advances the command cutoff."
     }
   ],
   "scenes": [
@@ -452,7 +475,8 @@
         "20261205T081548Z-15104",
         "20261205T082628Z-23720",
         "20261205T123159Z-29336",
-        "20261205T123910Z-18532"
+        "20261205T123910Z-18532",
+        "20261205T130021Z-12824"
       ],
       "static_scene_snapshots": [
         "records/20261205T075612Z-27620/scene_static.json",
@@ -462,7 +486,7 @@
         "records/20261205T123159Z-29336/scene_static.json",
         "records/20261205T123910Z-18532/scene_static.json"
       ],
-      "notes": "Latest run scored 200 with one acceleration warning at approximately 26.06 s; no other issues."
+      "notes": "Latest run scored 200 with two acceleration warnings at 0.50 s and 26.99 s; both peaks occurred after throttle had already reached zero. No other UI penalty was reported."
     },
     {
       "number": 18,
@@ -658,6 +682,50 @@
     }
   ],
   "experiment_runs": [
+    {
+      "run_id": "20261205T130021Z-12824",
+      "scene_id": "s17_t_junction",
+      "purpose": "tuning",
+      "status": "completed",
+      "started_at_utc": "2026-12-05T13:00:21Z",
+      "git_branch": "feature/scenes-20-27",
+      "git_commit": "5367efe",
+      "config_hash": "618E1705E16B2E63C88ECBC5E1E2A4730B7647DC57F8138C68BDCCA612A03BBE",
+      "sdk_version": "0.4.0",
+      "command": "$env:PYTHONPATH='src'; .\\.venv\\Scripts\\python.exe -m aic_drive --adapter metacar --sessions 1",
+      "score": 200.0,
+      "success": false,
+      "penalties": [
+        "acceleration_limit: 2 UI warnings at 0.50 s and 26.99 s"
+      ],
+      "metrics": {
+        "duration_s": 34.64051,
+        "max_speed_mps": 2.342,
+        "max_abs_acceleration_mps2": 5.60976999942985,
+        "minimum_obstacle_distance_m": 26.89,
+        "final_stop_error_m": 1.901,
+        "collision_count": 0,
+        "red_light_violation_count": 0,
+        "road_edge_penalty_count": 0,
+        "timeout": false
+      },
+      "artifacts": {
+        "run_dir": "records/20261205T130021Z-12824/",
+        "scene_static_path": "",
+        "score_screenshot_path": "records/20261205T130021Z-12824/ui.png",
+        "video_path": "",
+        "notes_path": ""
+      },
+      "changes": [
+        {
+          "parameter": "acceleration_preempt_limit_mps2",
+          "old_value": null,
+          "new_value": 2.5,
+          "reason": "Advance the prediction cutoff one frame while retaining the 3.0 m/s^2 measured acceleration hold."
+        }
+      ],
+      "notes": "Completed at 200 points. Both acceleration peaks occurred after throttle already reached zero, so the next change only advances the predictive cutoff."
+    },
     {
       "run_id": "20261205T124050Z-18532",
       "scene_id": "s21_perpendicular_parking",

@@ -26,6 +26,7 @@
     "max_speed_mps": 8.33,
     "max_acceleration_mps2": 5.0,
     "acceleration_soft_limit_mps2": 3.0,
+    "acceleration_preempt_limit_mps2": 2.5,
     "acceleration_hold_s": 0.5,
     "throttle_rise_rate_per_s": 0.2,
     "max_steering_rate_per_s": 4.0,

@@ -98,7 +98,7 @@ Additional development observations:
 | 辅路驶入、驶出 | 110.00 | Completed |
 | 复杂路况超车 | 210.00 | Full score; collision and road-edge penalties removed |
 | 上下坡驻车 | 210.00 | Full score; reached target and remained in P |
-| 丁字路口通行 | 200.00 | One acceleration warning remained; no other penalties |
+| 丁字路口通行 | 200.00 | Acceleration warnings remained at 0.50 s and 26.99 s; no other penalties |
 | 十字路口通行 | 200.00 | Two acceleration warnings remained; no red-light or edge penalty |
 | 无保护左转 | 210.00 | Full score; existing unprotected-left policy retained |
 | 有行人右转 | Pending UI test | Yields to pedestrians near the route and obeys the right-turn signal |
@@ -228,6 +228,8 @@ so `total_reward` in the terminal remains an internal placeholder.
 - Added a global closed-loop acceleration guard: acceleration above 3.0 m/s^2
   or a one-step trend predicted above it forces a 0.5 s throttle hold, and
   throttle recovery is limited to 0.2/s.
+- Lowered only the one-step prediction trigger to 2.5 m/s^2 after the latest
+  S17 run showed both peaks arriving after throttle was already zero.
 - Added a separate, lower-speed profile for complex-road overtaking.
 - Added structured obstacle observations, including kind, pose, dimensions,
   velocity, and extra SDK information.
