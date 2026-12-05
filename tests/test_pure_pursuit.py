@@ -119,6 +119,28 @@ class PurePursuitTests(unittest.TestCase):
         self.assertEqual(command.throttle, 0.0)
         self.assertGreater(command.brake, 0.0)
 
+    def test_parking_stop_tolerance_can_be_overridden(self):
+        controller = PurePursuitController()
+        obs = Observation(
+            timestamp_s=0.0,
+            ego=EgoState(
+                pose=Pose2D(x=19.8, y=0.0, heading_rad=0.0),
+                speed_mps=0.18,
+            ),
+            route=(Vec2(0.0, 0.0), Vec2(50.0, 0.0)),
+        )
+
+        command = controller.step(
+            obs,
+            stop_at_route_end=True,
+            stop_point=Vec2(20.0, 0.0),
+            stop_distance_tolerance_m=0.25,
+            stop_speed_mps=0.20,
+        )
+
+        self.assertEqual(command.gear, "P")
+        self.assertEqual(command.brake, 1.0)
+
 
 if __name__ == "__main__":
     unittest.main()

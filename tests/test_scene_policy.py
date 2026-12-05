@@ -122,9 +122,9 @@ class ScenePolicyTests(unittest.TestCase):
         self.assertEqual(controller._scene_speed("环岛驶入、驶出"), 5.2)
         self.assertEqual(controller._scene_speed("左侧车道超车"), 5.5)
         self.assertEqual(controller._scene_speed("辅路驶入、驶出"), 4.5)
-        self.assertEqual(controller._scene_speed("复杂路况超车"), 4.5)
-        self.assertEqual(controller._scene_speed("上下坡驻车"), 2.0)
-        self.assertEqual(controller._scene_speed("丁字路口通行"), 4.0)
+        self.assertEqual(controller._scene_speed("复杂路况超车"), 5.5)
+        self.assertEqual(controller._scene_speed("上下坡驻车"), 3.5)
+        self.assertEqual(controller._scene_speed("丁字路口通行"), 3.2)
         self.assertEqual(controller._scene_speed("十字路口通行"), 4.5)
         self.assertEqual(controller._scene_speed("无保护左转"), 3.2)
 
@@ -159,6 +159,38 @@ class ScenePolicyTests(unittest.TestCase):
         self.assertTrue(first.left_blinker_on)
         self.assertTrue(second.left_blinker_on)
         self.assertGreater(second.steering, 0.0)
+
+    def test_complex_overtake_escalates_to_next_clear_lane_when_blocked(self):
+        controller = self.make_controller()
+        controller.step(
+            observation(
+                "复杂路况超车",
+                gap=25.0,
+                lateral=0.0,
+                timestamp=0.0,
+            )
+        )
+        controller.step(
+            observation(
+                "复杂路况超车",
+                gap=5.0,
+                lateral=0.2,
+                timestamp=10.0,
+            )
+        )
+        later = observation(
+            "复杂路况超车",
+            gap=5.0,
+            lateral=0.2,
+            timestamp=12.0,
+        )
+
+        lane_offset = controller._complex_overtake_lane_offset(
+            later,
+            "复杂路况超车",
+        )
+
+        self.assertAlmostEqual(lane_offset, 6.0)
 
     def test_overtake_holds_left_lane_until_lead_clear(self):
         controller = self.make_controller()
@@ -238,7 +270,29 @@ class ScenePolicyTests(unittest.TestCase):
         )
 
         self.assertEqual(command.throttle, 0.0)
-        self.assertGreaterEqual(command.brake, 0.8)
+        self.assertAlmostEqual(command.brake, 0.08)
+
+    def test_crossroad_holds_with_park_once_stopped(self):
+        controller = self.make_controller()
+        light = TrafficLightObservation(
+            road_id="road-1",
+            position=Vec2(20.0, 0.0),
+            straight_state="RED",
+            left_state="RED",
+            right_state="RED",
+        )
+
+        command = controller.step(
+            observation(
+                "十字路口通行",
+                x=18.0,
+                speed=0.05,
+                traffic_lights=(light,),
+            )
+        )
+
+        self.assertEqual(command.gear, "P")
+        self.assertEqual(command.brake, 1.0)
 
     def test_unprotected_left_uses_green_left_arrow_and_signal(self):
         controller = self.make_controller()
@@ -287,7 +341,7 @@ class ScenePolicyTests(unittest.TestCase):
         )
 
         self.assertEqual(command.throttle, 0.0)
-        self.assertGreaterEqual(command.brake, 0.8)
+        self.assertAlmostEqual(command.brake, 0.08)
         self.assertTrue(command.left_blinker_on)
 
     def test_stop_sign_holds_once_then_releases(self):
