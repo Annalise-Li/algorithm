@@ -143,8 +143,9 @@ so `total_reward` in the terminal remains an internal placeholder.
   and retained smooth pure-pursuit steering. Replay simulation showed zero
   steering direction reversals and approximately 0.93 m maximum path deviation.
 - Capped roundabout throttle at 0.025 while absolute steering remains at least
-  0.30, preventing throttle jumps at the entry and exit when curvature
-  temporarily falls below the prediction threshold.
+  0.30, with release only below 0.10, preventing throttle jumps throughout the
+  entry and exit transitions when curvature falls below the prediction
+  threshold.
 - Triggered left overtaking from 30 m behind the lead car, expanded overtaking
   observation to 10 m laterally, and disabled route-end braking while passing.
 - Kept the overtaking lane active until the lead car disappears from the forward

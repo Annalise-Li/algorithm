@@ -108,6 +108,7 @@ class ScenePolicyConfig:
     roundabout_throttle_speed_gain_per_mps: float = 0.12
     roundabout_max_throttle: float = 0.40
     roundabout_steering_throttle_threshold: float = 0.30
+    roundabout_steering_release_threshold: float = 0.10
     roundabout_steering_max_throttle: float = 0.025
     parking_cross_track_gain_per_m: float = 1.0
     t_junction_cross_track_gain_per_m: float = 3.0
@@ -150,6 +151,7 @@ class SceneAwareController:
         self._overtake_started_s = 0.0
         self._overtake_return_started_s: float | None = None
         self._overtake_extra_lane_started_s: float | None = None
+        self._roundabout_steering_throttle_active = False
         self._active_stop_sign: Vec2 | None = None
         self._stop_sign_hold_started_s: float | None = None
         self._handled_stop_signs: set[Vec2] = set()
@@ -161,6 +163,7 @@ class SceneAwareController:
         self._overtake_started_s = 0.0
         self._overtake_return_started_s = None
         self._overtake_extra_lane_started_s = None
+        self._roundabout_steering_throttle_active = False
         self._active_stop_sign = None
         self._stop_sign_hold_started_s = None
         self._handled_stop_signs.clear()
@@ -569,11 +572,21 @@ class SceneAwareController:
             curve_max_throttle=curve_throttle_limit,
             curve_lookahead_m=curve_lookahead,
         )
-        if (
-            is_roundabout
-            and abs(command.steering)
-            >= self.config.roundabout_steering_throttle_threshold
-        ):
+        if is_roundabout:
+            absolute_steering = abs(command.steering)
+            if (
+                absolute_steering
+                >= self.config.roundabout_steering_throttle_threshold
+            ):
+                self._roundabout_steering_throttle_active = True
+            elif (
+                absolute_steering
+                <= self.config.roundabout_steering_release_threshold
+            ):
+                self._roundabout_steering_throttle_active = False
+        else:
+            self._roundabout_steering_throttle_active = False
+        if self._roundabout_steering_throttle_active:
             command = replace(
                 command,
                 throttle=min(

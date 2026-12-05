@@ -239,14 +239,16 @@
       "run_ids": [
         "20261205T021743Z-11528",
         "20261205T022703Z-16964",
-        "20261205T023134Z-14652"
+        "20261205T023134Z-14652",
+        "20261205T023721Z-14792"
       ],
       "static_scene_snapshots": [
         "records/20261205T021743Z-11528/scene_static.json",
         "records/20261205T022703Z-16964/scene_static.json",
-        "records/20261205T023134Z-14652/scene_static.json"
+        "records/20261205T023134Z-14652/scene_static.json",
+        "records/20261205T023721Z-14792/scene_static.json"
       ],
-      "notes": "Three runs had acceleration-limit warnings at roundabout entry and exit; the latest run has one remaining entry warning."
+      "notes": "Four runs had acceleration-limit warnings at roundabout entry and exit; the latest run has one remaining entry warning caused by releasing the throttle cap too early."
     },
     {
       "number": 13,
@@ -520,6 +522,48 @@
     }
   ],
   "experiment_runs": [
+    {
+      "run_id": "20261205T023721Z-14792",
+      "scene_id": "s12_roundabout",
+      "purpose": "tuning",
+      "status": "completed",
+      "started_at_utc": "2026-12-05T02:37:21Z",
+      "git_branch": "feature/scenes-10-19",
+      "git_commit": "c271e21",
+      "config_hash": "9E05CA94000BA442D94F4496E0FB9332D294145529B3640E0CADD02072193282",
+      "sdk_version": "0.4.0",
+      "command": "$env:PYTHONPATH='src'; .\\.venv\\Scripts\\python.exe -m aic_drive --adapter metacar --sessions 1",
+      "score": null,
+      "success": false,
+      "penalties": ["acceleration_limit: entry warning"],
+      "metrics": {
+        "duration_s": 98.0197,
+        "max_speed_mps": 5.155,
+        "max_abs_acceleration_mps2": 20.21887138259942,
+        "minimum_obstacle_distance_m": null,
+        "final_stop_error_m": null,
+        "collision_count": 0,
+        "red_light_violation_count": 0,
+        "road_edge_penalty_count": 0,
+        "timeout": false
+      },
+      "artifacts": {
+        "run_dir": "records/20261205T023721Z-14792/",
+        "scene_static_path": "records/20261205T023721Z-14792/scene_static.json",
+        "score_screenshot_path": "",
+        "video_path": "",
+        "notes_path": "records/20261205T023721Z-14792/notes.md"
+      },
+      "changes": [
+        {
+          "parameter": "roundabout_steering_throttle_threshold",
+          "old_value": 0.35,
+          "new_value": 0.30,
+          "reason": "Extend the throttle cap across the final part of the entry turn."
+        }
+      ],
+      "notes": "The warning moved later as the threshold was lowered. Throttle still jumped from 0.025 to 0.103 when steering crossed 0.30, proving a simple threshold cannot cover the transition."
+    },
     {
       "run_id": "20261205T023134Z-14652",
       "scene_id": "s12_roundabout",

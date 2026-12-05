@@ -159,6 +159,22 @@ class ScenePolicyTests(unittest.TestCase):
                 self.assertAlmostEqual(command.throttle, expected_throttle)
                 self.assertAlmostEqual(command.steering, steering)
 
+    def test_roundabout_throttle_stays_capped_until_steering_releases(self):
+        follower = FixedCommandFollower(
+            ControlCommand(throttle=0.4, steering=0.34)
+        )
+        controller = SceneAwareController(follower)
+        controller.reset(observation("环岛驶入、驶出"))
+        controller.step(observation("环岛驶入、驶出"))
+
+        follower.command = ControlCommand(throttle=0.4, steering=0.2)
+        still_capped = controller.step(observation("环岛驶入、驶出"))
+        follower.command = ControlCommand(throttle=0.4, steering=0.05)
+        released = controller.step(observation("环岛驶入、驶出"))
+
+        self.assertAlmostEqual(still_capped.throttle, 0.025)
+        self.assertAlmostEqual(released.throttle, 0.4)
+
     def test_lane_change_scene_uses_right_signal(self):
         controller = self.make_controller()
 
