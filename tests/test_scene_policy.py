@@ -324,6 +324,28 @@ class ScenePolicyTests(unittest.TestCase):
         self.assertAlmostEqual(blocked, 4.0)
         self.assertLess(returning, 4.0)
 
+    def test_overtake_return_caps_throttle(self):
+        follower = FixedCommandFollower(
+            ControlCommand(throttle=0.2, steering=-0.4)
+        )
+        controller = SceneAwareController(follower)
+        controller.reset(observation("左侧车道超车"))
+        controller._overtake_active = True
+        controller._overtake_started_s = 0.0
+        controller._overtake_return_started_s = 0.0
+
+        command = controller.step(
+            observation(
+                "左侧车道超车",
+                gap=None,
+                x=40.0,
+                timestamp=1.0,
+            )
+        )
+
+        self.assertAlmostEqual(command.throttle, 0.025)
+        self.assertTrue(command.right_blinker_on)
+
     def test_parking_scene_uses_target_point_and_parks(self):
         controller = self.make_controller()
 

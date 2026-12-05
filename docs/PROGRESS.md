@@ -81,7 +81,7 @@ Additional development observations:
 | 限速行驶 | 100.00 | Completed in 19.57 s with no overspeed penalty |
 | 车辆变道 | 110.00 | Completed after bypassing the adjacent-lane cone stop |
 | 环岛驶入、驶出 | 110.00 | Full score; no acceleration or road-edge penalty |
-| 左侧车道超车 | Retest required | Hold left lane until the final 15 m; do not return when the lead leaves the sensing corridor |
+| 左侧车道超车 | 100.00 | Completed without collision; one acceleration warning during final merge |
 | 辅路驶入、驶出 | 110.00 | Completed |
 | 复杂路况超车 | Pending UI test | Uses the overtake state machine with a lower-speed profile |
 | 上下坡驻车 | Pending UI test | Uses the authoritative scene endpoint and parks in P |
@@ -155,6 +155,9 @@ so `total_reward` in the terminal remains an internal placeholder.
   stay in the overtaking lane if the lead vehicle is still alongside.
 - Increased the overtake throttle gain so the pass can complete before the
   route-end merge zone.
+- Limit throttle to 0.025 while merging back to the original lane; recorded
+  collisions and acceleration spikes occurred while the steering angle was
+  still large during this phase.
 - Added structured traffic-light observations from the MetaCar SDK, including
   straight, left, and right states plus remaining time.
 - Added intersection policies for T-junctions, crossroads, and unprotected left

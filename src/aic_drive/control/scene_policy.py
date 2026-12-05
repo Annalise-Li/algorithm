@@ -97,6 +97,7 @@ class ScenePolicyConfig:
     overtake_throttle_speed_gain_per_mps: float = 0.14
     overtake_max_throttle: float = 0.20
     overtake_curve_max_throttle: float = 0.15
+    overtake_return_max_throttle: float = 0.025
     complex_overtake_extra_lane_offset_m: float = 10.0
     complex_overtake_blocked_gap_m: float = 6.0
     roundabout_curve_lookahead_m: float = 5.0
@@ -232,6 +233,7 @@ class SceneAwareController:
         control_observation = observation
         left_blinker_on = False
         right_blinker_on = False
+        returning = False
         hold_for_intersection = False
         if is_overtake:
             self._update_overtake_state(
@@ -573,6 +575,14 @@ class SceneAwareController:
             curve_max_throttle=curve_throttle_limit,
             curve_lookahead_m=curve_lookahead,
         )
+        if is_overtake and returning:
+            command = replace(
+                command,
+                throttle=min(
+                    command.throttle,
+                    self.config.overtake_return_max_throttle,
+                ),
+            )
         if is_roundabout:
             absolute_steering = abs(command.steering)
             if (
