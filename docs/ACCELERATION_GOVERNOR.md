@@ -145,6 +145,28 @@ result = adapter.step(decision.command)
 
 不要绕过 `decision.command` 重新发原始命令。
 
+### 6.1 下一批 20–27 题接入要求
+
+下一批实验全部使用同一个 `run_episode()` 安全链，不允许场景策略直接向适配器
+发送原始命令：
+
+```text
+SceneAwareController / Post19SceneController
+        -> raw ControlCommand
+        -> SafetySupervisor.apply()
+        -> ControlCommand sent to MetaCar
+```
+
+已增加运行时集成测试，使用“绿灯禁行”的新场景名验证：
+
+- 初始加速度从 `0` 上升到 `2.79 m/s²` 时，一步预测值为 `5.58 m/s²`。
+- 第二帧立即将油门从 `0.01` 降为 `0`。
+- 记录 `acceleration_preemptive_hold`。
+- 保持期间持续零油门。
+
+21–24 题旧实验发生在闭环加速度提交 `c8a27c2` 之前，因此旧记录中的高加速度
+警告只作为问题数据保留，不能代表接入闭环控制后的结果。
+
 ## 7. 新场景复用检查表
 
 接入新场景时检查：

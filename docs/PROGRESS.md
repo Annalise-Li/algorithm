@@ -254,6 +254,9 @@ so `total_reward` in the terminal remains an internal placeholder.
   speed, and higher low-speed throttle authority to prevent grade rollback.
 - Preserved the four failed UI runs and screenshots in
   `experiments/training_catalog.json` and their local `records/` directories.
+- Confirmed that scenes 20-27 inherit the global closed-loop acceleration
+  governor through `run_episode()`; added an integration test using the
+  `绿灯禁行` scene name and the recorded 1.4-to-2.79 m/s^2 rising trend.
 - Added blocked-intersection holding for scene 25 and route-turn signaling for
   scenes 26-27.
 

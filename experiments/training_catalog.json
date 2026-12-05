@@ -60,6 +60,32 @@
       "fix": "Use a 5 m slope-parking curvature preview, 2.0 m/s target speed, and higher low-speed throttle authority."
     },
     {
+      "finding_id": "parking_runs_predate_global_acceleration_governor",
+      "scene_ids": [
+        "s21_perpendicular_parking",
+        "s22_parallel_parking",
+        "s23_irregular_parking",
+        "s24_slope_parking"
+      ],
+      "run_ids": [
+        "20261205T124050Z-18532",
+        "20261205T124355Z-18532",
+        "20261205T124443Z-18532",
+        "20261205T124526Z-18532"
+      ],
+      "root_cause": "These runs occurred before the closed-loop acceleration governor commit c8a27c2.",
+      "fix": "All scenes 20-27 use the common run_episode safety chain with predictive hold and throttle recovery limits.",
+      "validation": {
+        "test": "tests.test_runtime.RuntimeTests.test_next_scene_inherits_closed_loop_acceleration_governor",
+        "scene_name": "绿灯禁行",
+        "observed_acceleration_mps2": 2.79,
+        "predicted_acceleration_mps2": 5.58,
+        "raw_throttle": 0.01,
+        "safe_throttle": 0.0
+      },
+      "notes": "UI validation is still required. Previous acceleration warnings remain useful as failure data but must not be used to tune the next run as if the governor were inactive."
+    },
+    {
       "finding_id": "per_scene_throttle_limits_do_not_bound_acceleration",
       "scene_ids": [
         "s17_t_junction",
