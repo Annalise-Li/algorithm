@@ -1,6 +1,12 @@
 # Project Progress
 
-Last updated: 2026-12-04
+Last updated: 2026-12-05
+
+Experiment and training-data procedure:
+`docs/EXPERIMENT_PROTOCOL.md`
+
+Machine-readable scene inventory and run index:
+`experiments/training_catalog.json`
 
 ## Branch and Release State
 
