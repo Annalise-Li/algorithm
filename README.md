@@ -25,6 +25,10 @@ MetaCar SDK.
   confirmed shared parking policy.
 - Standard-library test suite.
 
+Reusable control documentation:
+
+- `docs/ACCELERATION_GOVERNOR.md`
+
 ## Layout
 
 ```text
