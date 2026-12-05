@@ -55,9 +55,9 @@ class ScenePolicyConfig:
     lane_change_speed_mps: float = 5.5
     roundabout_speed_mps: float = 5.2
     overtake_speed_mps: float = 5.5
-    complex_overtake_speed_mps: float = 4.5
-    parking_speed_mps: float = 2.0
-    t_junction_speed_mps: float = 4.0
+    complex_overtake_speed_mps: float = 5.5
+    parking_speed_mps: float = 3.5
+    t_junction_speed_mps: float = 3.2
     crossroad_speed_mps: float = 4.5
     unprotected_left_speed_mps: float = 3.2
     auxiliary_road_speed_mps: float = 4.5
@@ -97,6 +97,8 @@ class ScenePolicyConfig:
     overtake_throttle_speed_gain_per_mps: float = 0.08
     overtake_max_throttle: float = 0.20
     overtake_curve_max_throttle: float = 0.15
+    complex_overtake_extra_lane_offset_m: float = 10.0
+    complex_overtake_blocked_gap_m: float = 6.0
     roundabout_curve_lookahead_m: float = 5.0
     auxiliary_road_curve_lookahead_m: float = 4.0
     roundabout_curvature_lookahead_m: float = 12.0
@@ -106,18 +108,25 @@ class ScenePolicyConfig:
     roundabout_throttle_speed_gain_per_mps: float = 0.12
     roundabout_max_throttle: float = 0.40
     parking_cross_track_gain_per_m: float = 1.0
+    t_junction_cross_track_gain_per_m: float = 3.0
     intersection_cross_track_gain_per_m: float = 2.0
     unprotected_left_cross_track_gain_per_m: float = 2.5
     intersection_max_lateral_acceleration_mps2: float = 4.0
+    t_junction_max_lateral_acceleration_mps2: float = 3.0
     unprotected_left_max_lateral_acceleration_mps2: float = 3.5
     intersection_curve_max_throttle: float = 0.08
+    t_junction_curve_max_throttle: float = 0.06
+    t_junction_curve_lookahead_m: float = 5.0
     intersection_curve_lookahead_m: float = 4.5
-    parking_max_brake: float = 0.25
+    parking_max_brake: float = 0.35
+    parking_route_end_decel_mps2: float = 1.2
+    parking_stop_tolerance_m: float = 0.25
+    parking_stop_speed_mps: float = 0.20
     intersection_max_brake: float = 0.40
     traffic_light_slowdown_m: float = 30.0
     traffic_light_stop_m: float = 6.0
     traffic_light_decel_mps2: float = 2.2
-    intersection_hold_brake: float = 0.80
+    intersection_hold_brake: float = 0.08
     stop_sign_slowdown_m: float = 12.0
     stop_sign_stop_m: float = 2.0
     stop_sign_decel_mps2: float = 1.8
@@ -138,6 +147,7 @@ class SceneAwareController:
         self._overtake_active = False
         self._overtake_started_s = 0.0
         self._overtake_return_started_s: float | None = None
+        self._overtake_extra_lane_started_s: float | None = None
         self._active_stop_sign: Vec2 | None = None
         self._stop_sign_hold_started_s: float | None = None
         self._handled_stop_signs: set[Vec2] = set()
@@ -148,6 +158,7 @@ class SceneAwareController:
         self._overtake_active = False
         self._overtake_started_s = 0.0
         self._overtake_return_started_s = None
+        self._overtake_extra_lane_started_s = None
         self._active_stop_sign = None
         self._stop_sign_hold_started_s = None
         self._handled_stop_signs.clear()
@@ -251,6 +262,12 @@ class SceneAwareController:
                     elapsed_s,
                     remaining_m,
                     return_elapsed_s,
+                    (
+                        self._complex_overtake_lane_offset(
+                            observation,
+                            scene_name,
+                        )
+                    ),
                 )
                 if lateral_offset > 1e-6:
                     control_observation = replace(
@@ -386,6 +403,10 @@ class SceneAwareController:
             cross_track_gain = (
                 self.config.unprotected_left_cross_track_gain_per_m
             )
+        elif is_t_junction:
+            cross_track_gain = (
+                self.config.t_junction_cross_track_gain_per_m
+            )
         elif is_intersection:
             cross_track_gain = self.config.intersection_cross_track_gain_per_m
         else:
@@ -468,6 +489,10 @@ class SceneAwareController:
             lateral_acceleration_limit = (
                 self.config.unprotected_left_max_lateral_acceleration_mps2
             )
+        elif is_t_junction:
+            lateral_acceleration_limit = (
+                self.config.t_junction_max_lateral_acceleration_mps2
+            )
         elif is_intersection:
             lateral_acceleration_limit = (
                 self.config.intersection_max_lateral_acceleration_mps2
@@ -487,6 +512,10 @@ class SceneAwareController:
             )
         elif is_overtake:
             curve_throttle_limit = self.config.overtake_curve_max_throttle
+        elif is_t_junction:
+            curve_throttle_limit = (
+                self.config.t_junction_curve_max_throttle
+            )
         elif is_intersection:
             curve_throttle_limit = (
                 self.config.intersection_curve_max_throttle
@@ -502,6 +531,8 @@ class SceneAwareController:
             curve_lookahead = self.config.roundabout_curve_lookahead_m
         elif is_auxiliary_road:
             curve_lookahead = self.config.auxiliary_road_curve_lookahead_m
+        elif is_t_junction:
+            curve_lookahead = self.config.t_junction_curve_lookahead_m
         elif is_intersection:
             curve_lookahead = self.config.intersection_curve_lookahead_m
         else:
@@ -516,17 +547,40 @@ class SceneAwareController:
             max_brake=max_brake,
             throttle_speed_gain_per_mps=throttle_speed_gain,
             max_throttle=max_throttle,
+            route_end_decel_mps2=(
+                self.config.parking_route_end_decel_mps2
+                if is_parking
+                else None
+            ),
+            stop_distance_tolerance_m=(
+                self.config.parking_stop_tolerance_m
+                if is_parking
+                else None
+            ),
+            stop_speed_mps=(
+                self.config.parking_stop_speed_mps
+                if is_parking
+                else None
+            ),
             curvature_lookahead_m=curvature_lookahead,
             max_lateral_acceleration_mps2=lateral_acceleration_limit,
             curve_max_throttle=curve_throttle_limit,
             curve_lookahead_m=curve_lookahead,
         )
         if hold_for_intersection:
-            command = replace(
-                command,
-                throttle=0.0,
-                brake=max(command.brake, self.config.intersection_hold_brake),
-            )
+            if observation.ego.speed_mps <= 0.15:
+                command = replace(
+                    command,
+                    throttle=0.0,
+                    brake=1.0,
+                    gear="P",
+                )
+            else:
+                command = replace(
+                    command,
+                    throttle=0.0,
+                    brake=self.config.intersection_hold_brake,
+                )
         return replace(
             command,
             left_blinker_on=left_blinker_on,
@@ -637,8 +691,8 @@ class SceneAwareController:
         elapsed_s: float,
         remaining_m: float,
         return_elapsed_s: float | None,
+        lane_offset: float,
     ) -> float:
-        lane_offset = self.config.overtake_lane_offset_m
         offset = min(
             lane_offset,
             elapsed_s * self.config.overtake_offset_rate_mps,
@@ -659,6 +713,39 @@ class SceneAwareController:
             )
             offset = min(offset, lane_offset * merge_fraction)
         return _clamp(offset, 0.0, lane_offset)
+
+    def _complex_overtake_lane_offset(
+        self,
+        observation: Observation,
+        scene_name: str,
+    ) -> float:
+        base_offset = self.config.overtake_lane_offset_m
+        if "复杂路况超车" not in scene_name:
+            return base_offset
+        gap = observation.forward_obstacle_center_distance_m
+        lateral = observation.forward_obstacle_lateral_m
+        if (
+            self._overtake_extra_lane_started_s is None
+            and gap is not None
+            and gap <= self.config.complex_overtake_blocked_gap_m
+            and (
+                lateral is None
+                or abs(lateral)
+                <= self.config.overtake_lateral_tolerance_m
+            )
+        ):
+            self._overtake_extra_lane_started_s = observation.timestamp_s
+        if self._overtake_extra_lane_started_s is None:
+            return base_offset
+        extra_offset = min(
+            self.config.complex_overtake_extra_lane_offset_m - base_offset,
+            (
+                observation.timestamp_s
+                - self._overtake_extra_lane_started_s
+            )
+            * self.config.overtake_offset_rate_mps,
+        )
+        return base_offset + max(0.0, extra_offset)
 
     def _scene_speed(self, scene_name: str) -> float:
         normalized = scene_name.casefold()

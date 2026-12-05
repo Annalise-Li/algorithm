@@ -64,6 +64,9 @@ class PurePursuitController:
         max_brake: float | None = None,
         throttle_speed_gain_per_mps: float | None = None,
         max_throttle: float | None = None,
+        route_end_decel_mps2: float | None = None,
+        stop_distance_tolerance_m: float | None = None,
+        stop_speed_mps: float | None = None,
         curvature_lookahead_m: float | None = None,
         max_lateral_acceleration_mps2: float | None = None,
         curve_max_throttle: float | None = None,
@@ -187,23 +190,38 @@ class PurePursuitController:
             stop_distance = remaining
 
         if stop_distance is not None:
+            stopping_decel = (
+                self.config.route_end_decel_mps2
+                if route_end_decel_mps2 is None
+                else route_end_decel_mps2
+            )
+            stop_tolerance = (
+                self.config.route_end_tolerance_m
+                if stop_distance_tolerance_m is None
+                else stop_distance_tolerance_m
+            )
+            park_speed = (
+                self.config.route_end_stop_speed_mps
+                if stop_speed_mps is None
+                else stop_speed_mps
+            )
             braking_speed = 0.0
             if not stop_target_passed:
                 braking_speed = sqrt(
                     2.0
-                    * self.config.route_end_decel_mps2
-                    * max(0.0, stop_distance - self.config.route_end_tolerance_m)
+                    * stopping_decel
+                    * max(0.0, stop_distance - stop_tolerance)
                 )
             desired_speed = min(desired_speed, braking_speed)
             if (
-                stop_distance <= self.config.route_end_tolerance_m
-                and speed <= self.config.route_end_stop_speed_mps
+                stop_distance <= stop_tolerance
+                and speed <= park_speed
             ):
                 return ControlCommand(brake=1.0, gear="P")
             if (
                 stop_target_passed
                 and stop_distance <= 1.5
-                and speed <= self.config.route_end_stop_speed_mps
+                and speed <= park_speed
             ):
                 return ControlCommand(brake=1.0, gear="P")
 
