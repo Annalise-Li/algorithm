@@ -118,7 +118,8 @@ class ScenePolicyConfig:
     parking_cross_track_gain_per_m: float = 1.0
     t_junction_cross_track_gain_per_m: float = 1.0
     t_junction_creep_speed_mps: float = 0.8
-    t_junction_creep_throttle: float = 0.01
+    t_junction_max_steering: float = 0.8
+    t_junction_creep_throttle: float = 0.005
     intersection_cross_track_gain_per_m: float = 2.0
     unprotected_left_cross_track_gain_per_m: float = 2.5
     intersection_max_lateral_acceleration_mps2: float = 4.0
@@ -140,7 +141,7 @@ class ScenePolicyConfig:
     traffic_light_stop_m: float = 2.5
     traffic_light_decel_mps2: float = 1.0
     traffic_light_green_margin_s: float = 0.0
-    traffic_light_launch_max_throttle: float = 0.01
+    traffic_light_launch_max_throttle: float = 0.005
     traffic_light_launch_release_speed_mps: float = 0.8
     intersection_hold_brake: float = 0.08
     stop_sign_slowdown_m: float = 12.0
@@ -673,6 +674,15 @@ class SceneAwareController:
             curve_max_throttle=curve_throttle_limit,
             curve_lookahead_m=curve_lookahead,
         )
+        if is_t_junction:
+            command = replace(
+                command,
+                steering=_clamp(
+                    command.steering,
+                    -self.config.t_junction_max_steering,
+                    self.config.t_junction_max_steering,
+                ),
+            )
         if is_overtake and returning:
             command = replace(
                 command,

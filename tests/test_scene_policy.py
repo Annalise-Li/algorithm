@@ -521,7 +521,23 @@ class ScenePolicyTests(unittest.TestCase):
             )
         )
 
-        self.assertAlmostEqual(command.throttle, 0.01)
+        self.assertAlmostEqual(command.throttle, 0.005)
+
+    def test_t_junction_limits_maximum_steering(self):
+        follower = FixedCommandFollower(
+            ControlCommand(throttle=0.0, steering=-1.0)
+        )
+        controller = SceneAwareController(follower)
+        controller.reset(observation("丁字路口通行"))
+
+        command = controller.step(
+            observation(
+                "丁字路口通行",
+                speed=1.5,
+            )
+        )
+
+        self.assertAlmostEqual(command.steering, -0.8)
 
     def test_crossroad_stops_for_red_light(self):
         controller = self.make_controller()
@@ -686,7 +702,7 @@ class ScenePolicyTests(unittest.TestCase):
         )
 
         self.assertEqual(held.gear, "P")
-        self.assertAlmostEqual(launched.throttle, 0.01)
+        self.assertAlmostEqual(launched.throttle, 0.005)
 
     def test_stop_sign_holds_once_then_releases(self):
         controller = self.make_controller()
