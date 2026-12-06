@@ -1,11 +1,11 @@
 {
   "schema_version": "1.0.0",
   "catalog_name": "AIC 27-scene experiment and training catalog",
-  "updated_at": "2026-12-05",
+  "updated_at": "2026-12-06",
   "protocol_document": "docs/EXPERIMENT_PROTOCOL.md",
   "data_root": "records/",
   "raw_data_ignored_by_git": true,
-  "trainable_control_branch": "feature/scenes-20-27",
+  "trainable_control_branch": "feature/scenes-20-27-rewrite",
   "confirmation_policy": {
     "required_consecutive_full_score_runs": 2,
     "reset_after_code_or_config_change": true,
@@ -394,15 +394,15 @@
       "base_score": 200,
       "max_score": 210,
       "split": "test",
-      "status": "pending_ui",
+      "status": "retest_required",
       "latest_score": null,
       "confirmed_full_score_runs": 0,
       "training_ready": false,
       "required_capabilities": ["pedestrian_yield", "traffic_light", "right_turn"],
       "risk_tags": ["pedestrian_collision", "red_light", "road_edge", "deadlock"],
-      "run_ids": [],
+      "run_ids": ["20261206T140648Z-19532"],
       "static_scene_snapshots": [],
-      "notes": "Holdout for pedestrian interaction generalization."
+      "notes": "A UI run reached x=-31.415 against target x=-32.9 and ended unfinished. Retained as a negative sample for stopping and pedestrian-interaction generalization."
     },
     {
       "number": 21,
@@ -412,15 +412,15 @@
       "base_score": 200,
       "max_score": 210,
       "split": "train",
-      "status": "pending_ui",
+      "status": "retest_required",
       "latest_score": null,
       "confirmed_full_score_runs": 0,
       "training_ready": false,
       "required_capabilities": ["parking_slot_localization", "parking_maneuver"],
       "risk_tags": ["collision", "slot_alignment", "road_edge", "parking_timeout"],
-      "run_ids": [],
+      "run_ids": ["20261206T141037Z-21876"],
       "static_scene_snapshots": [],
-      "notes": ""
+      "notes": "The UI episode ended at y=16.448 before the revised plan trigger. This run did not evaluate parking completion. Retest with the stop-before-planning and reverse-path executor."
     },
     {
       "number": 22,
@@ -430,15 +430,15 @@
       "base_score": 200,
       "max_score": 210,
       "split": "train",
-      "status": "pending_ui",
+      "status": "retest_required",
       "latest_score": null,
       "confirmed_full_score_runs": 0,
       "training_ready": false,
       "required_capabilities": ["parking_slot_localization", "parallel_parking"],
       "risk_tags": ["collision", "slot_alignment", "reverse_control", "parking_timeout"],
-      "run_ids": [],
+      "run_ids": ["20261206T141150Z-26648", "20261205T135143Z-11916"],
       "static_scene_snapshots": [],
-      "notes": ""
+      "notes": "The run stalled with D throttle and zero speed outside the slot after approaching from the wrong longitudinal side. The rewritten planner now stages past the slot on the roadway side and requires a reverse segment."
     },
     {
       "number": 23,
@@ -448,15 +448,15 @@
       "base_score": 200,
       "max_score": 210,
       "split": "train",
-      "status": "pending_ui",
+      "status": "retest_required",
       "latest_score": null,
       "confirmed_full_score_runs": 0,
       "training_ready": false,
       "required_capabilities": ["parking_slot_localization", "irregular_geometry"],
       "risk_tags": ["collision", "slot_alignment", "road_edge", "parking_timeout"],
-      "run_ids": [],
+      "run_ids": ["20261205T132519Z-3720", "20261205T135329Z-11916"],
       "static_scene_snapshots": [],
-      "notes": ""
+      "notes": "Earlier executions stopped near the front parked car or terminated without completing the irregular slot. Negative samples are retained; the current implementation stops before planning and aligns to the slot heading."
     },
     {
       "number": 24,
@@ -466,15 +466,15 @@
       "base_score": 200,
       "max_score": 210,
       "split": "test",
-      "status": "pending_ui",
+      "status": "retest_required",
       "latest_score": null,
       "confirmed_full_score_runs": 0,
       "training_ready": false,
       "required_capabilities": ["slope_parking", "parking_slot_localization", "park_gear"],
       "risk_tags": ["collision", "rolling", "slot_alignment", "parking_timeout"],
-      "run_ids": [],
+      "run_ids": ["20261205T132613Z-3720", "20261205T135438Z-11916"],
       "static_scene_snapshots": [],
-      "notes": "Holdout for slope-parking generalization."
+      "notes": "An earlier run selected P near the slot but with a large heading error; another ended before the maneuver. The current implementation uses the same roadway-side parallel staging as normal parallel parking."
     },
     {
       "number": 25,
@@ -904,6 +904,258 @@
       },
       "changes": [],
       "notes": "Mission completed within 100 s. Steering remained visually acceptable and lane offset did not trigger a platform penalty. Throttle jumped from 0.019 to 0.20 near the exit while steering was still about 0.79, causing the final acceleration warning."
+    },
+    {
+      "run_id": "20261206T140648Z-19532",
+      "scene_id": "s20_pedestrian_right_turn",
+      "purpose": "exploration",
+      "status": "failed",
+      "started_at_utc": "2026-12-06T14:06:48Z",
+      "git_branch": "feature/scenes-20-27-rewrite",
+      "git_commit": "6c118b3",
+      "config_hash": "80FBC3435767CCB72CCC692CD07011D1C4012D76C805675100211B657C4CFB7C",
+      "sdk_version": "0.4.0",
+      "command": "$env:PYTHONPATH='src'; .\\.venv\\Scripts\\python.exe -m aic_drive --adapter metacar --sessions 1",
+      "score": null,
+      "success": false,
+      "penalties": ["target not reached", "acceleration_limit"],
+      "metrics": {
+        "duration_s": 21.28,
+        "max_speed_mps": 2.91,
+        "max_abs_acceleration_mps2": 13.77,
+        "minimum_obstacle_distance_m": null,
+        "final_stop_error_m": 1.49,
+        "collision_count": 0,
+        "red_light_violation_count": 0,
+        "road_edge_penalty_count": 0,
+        "timeout": false
+      },
+      "artifacts": {
+        "run_dir": "records/20261206T140648Z-19532/",
+        "scene_static_path": "",
+        "score_screenshot_path": "",
+        "video_path": "",
+        "notes_path": ""
+      },
+      "changes": [],
+      "notes": "The episode ended with the ego at x=-31.415 while the target x was -32.9. Retained as a stopping-distance and pedestrian-interaction failure."
+    },
+    {
+      "run_id": "20261206T141037Z-21876",
+      "scene_id": "s21_perpendicular_parking",
+      "purpose": "exploration",
+      "status": "failed",
+      "started_at_utc": "2026-12-06T14:10:37Z",
+      "git_branch": "feature/scenes-20-27-rewrite",
+      "git_commit": "6c118b3",
+      "config_hash": "80FBC3435767CCB72CCC692CD07011D1C4012D76C805675100211B657C4CFB7C",
+      "sdk_version": "0.4.0",
+      "command": "$env:PYTHONPATH='src'; .\\.venv\\Scripts\\python.exe -m aic_drive --adapter metacar --sessions 1",
+      "score": null,
+      "success": false,
+      "penalties": ["parking not evaluated", "acceleration_limit"],
+      "metrics": {
+        "duration_s": 7.75,
+        "max_speed_mps": 2.12,
+        "max_abs_acceleration_mps2": 13.41,
+        "minimum_obstacle_distance_m": null,
+        "final_stop_error_m": 17.94,
+        "collision_count": 0,
+        "red_light_violation_count": 0,
+        "road_edge_penalty_count": 0,
+        "timeout": false
+      },
+      "artifacts": {
+        "run_dir": "records/20261206T141037Z-21876/",
+        "scene_static_path": "",
+        "score_screenshot_path": "",
+        "video_path": "",
+        "notes_path": ""
+      },
+      "changes": [],
+      "notes": "The scene ended at y=16.448 before the previous 18 m parking trigger. This run does not validate parking completion; it remains a failure sample."
+    },
+    {
+      "run_id": "20261206T141150Z-26648",
+      "scene_id": "s22_parallel_parking",
+      "purpose": "exploration",
+      "status": "failed",
+      "started_at_utc": "2026-12-06T14:11:50Z",
+      "git_branch": "feature/scenes-20-27-rewrite",
+      "git_commit": "6c118b3",
+      "config_hash": "80FBC3435767CCB72CCC692CD07011D1C4012D76C805675100211B657C4CFB7C",
+      "sdk_version": "0.4.0",
+      "command": "$env:PYTHONPATH='src'; .\\.venv\\Scripts\\python.exe -m aic_drive --adapter metacar --sessions 1",
+      "score": null,
+      "success": false,
+      "penalties": ["parking timeout", "acceleration_limit", "stalled against slot boundary"],
+      "metrics": {
+        "duration_s": 167.55,
+        "max_speed_mps": 2.12,
+        "max_abs_acceleration_mps2": 23.39,
+        "minimum_obstacle_distance_m": 0.0,
+        "final_stop_error_m": 1.93,
+        "collision_count": 0,
+        "red_light_violation_count": 0,
+        "road_edge_penalty_count": 0,
+        "timeout": true
+      },
+      "artifacts": {
+        "run_dir": "records/20261206T141150Z-26648/",
+        "scene_static_path": "",
+        "score_screenshot_path": "",
+        "video_path": "",
+        "notes_path": ""
+      },
+      "changes": [
+        {
+          "parameter": "parallel_parking_stage",
+          "old_value": "longitudinal sign selected toward the approaching ego",
+          "new_value": "stage past the slot using the ego travel direction",
+          "reason": "Prevent entering parallel slots from the sidewalk side or from ahead of the slot."
+        }
+      ],
+      "notes": "The ego stopped at (-8.923, -4.569) with speed 0 while the executor kept D throttle. The vehicle had reached the slot boundary from the wrong longitudinal side and could not recover."
+    },
+    {
+      "run_id": "20261205T132519Z-3720",
+      "scene_id": "s23_irregular_parking",
+      "purpose": "tuning",
+      "status": "failed",
+      "started_at_utc": "2026-12-05T13:25:19Z",
+      "git_branch": "feature/scenes-20-27",
+      "git_commit": "e751d85",
+      "config_hash": "",
+      "sdk_version": "0.4.0",
+      "command": "$env:PYTHONPATH='src'; .\\.venv\\Scripts\\python.exe -m aic_drive --adapter metacar --sessions 1",
+      "score": null,
+      "success": false,
+      "penalties": ["target not reached", "emergency stop near parked car"],
+      "metrics": {
+        "duration_s": 45.09,
+        "max_speed_mps": 1.41,
+        "max_abs_acceleration_mps2": 7.83,
+        "minimum_obstacle_distance_m": 0.493,
+        "final_stop_error_m": 7.72,
+        "collision_count": 0,
+        "red_light_violation_count": 0,
+        "road_edge_penalty_count": 0,
+        "timeout": false
+      },
+      "artifacts": {
+        "run_dir": "records/20261205T132519Z-3720/",
+        "scene_static_path": "",
+        "score_screenshot_path": "",
+        "video_path": "",
+        "notes_path": ""
+      },
+      "changes": [],
+      "notes": "The vehicle stopped near the front parked car at y=5.385 instead of entering the irregular slot. Retained as a negative geometry sample."
+    },
+    {
+      "run_id": "20261205T135329Z-11916",
+      "scene_id": "s23_irregular_parking",
+      "purpose": "exploration",
+      "status": "failed",
+      "started_at_utc": "2026-12-05T13:53:29Z",
+      "git_branch": "feature/scenes-20-27",
+      "git_commit": "457c16c",
+      "config_hash": "",
+      "sdk_version": "0.4.0",
+      "command": "$env:PYTHONPATH='src'; .\\.venv\\Scripts\\python.exe -m aic_drive --adapter metacar --sessions 1",
+      "score": null,
+      "success": false,
+      "penalties": ["timeout", "target not reached"],
+      "metrics": {
+        "duration_s": 60.0,
+        "max_speed_mps": 0.26,
+        "max_abs_acceleration_mps2": 7.83,
+        "minimum_obstacle_distance_m": 25.0,
+        "final_stop_error_m": 32.1,
+        "collision_count": 0,
+        "red_light_violation_count": 0,
+        "road_edge_penalty_count": 0,
+        "timeout": true
+      },
+      "artifacts": {
+        "run_dir": "records/20261205T135329Z-11916/",
+        "scene_static_path": "",
+        "score_screenshot_path": "",
+        "video_path": "",
+        "notes_path": ""
+      },
+      "changes": [],
+      "notes": "The episode ended after moving only 0.03 m from the starting pose. Retained to show that command generation alone is not sufficient without closed-loop progress."
+    },
+    {
+      "run_id": "20261205T132613Z-3720",
+      "scene_id": "s24_slope_parking",
+      "purpose": "tuning",
+      "status": "failed",
+      "started_at_utc": "2026-12-05T13:26:13Z",
+      "git_branch": "feature/scenes-20-27",
+      "git_commit": "e751d85",
+      "config_hash": "",
+      "sdk_version": "0.4.0",
+      "command": "$env:PYTHONPATH='src'; .\\.venv\\Scripts\\python.exe -m aic_drive --adapter metacar --sessions 1",
+      "score": null,
+      "success": false,
+      "penalties": ["parking heading outside tolerance"],
+      "metrics": {
+        "duration_s": 56.65,
+        "max_speed_mps": 2.27,
+        "max_abs_acceleration_mps2": 16.11,
+        "minimum_obstacle_distance_m": null,
+        "final_stop_error_m": 0.49,
+        "collision_count": 0,
+        "red_light_violation_count": 0,
+        "road_edge_penalty_count": 0,
+        "timeout": false
+      },
+      "artifacts": {
+        "run_dir": "records/20261205T132613Z-3720/",
+        "scene_static_path": "",
+        "score_screenshot_path": "",
+        "video_path": "",
+        "notes_path": ""
+      },
+      "changes": [],
+      "notes": "The vehicle selected P near the slot center, but its heading was -2.609 rad against a slot heading of -1.571 rad. Position alone is therefore not a valid parking success label."
+    },
+    {
+      "run_id": "20261205T135438Z-11916",
+      "scene_id": "s24_slope_parking",
+      "purpose": "exploration",
+      "status": "failed",
+      "started_at_utc": "2026-12-05T13:54:38Z",
+      "git_branch": "feature/scenes-20-27",
+      "git_commit": "457c16c",
+      "config_hash": "",
+      "sdk_version": "0.4.0",
+      "command": "$env:PYTHONPATH='src'; .\\.venv\\Scripts\\python.exe -m aic_drive --adapter metacar --sessions 1",
+      "score": null,
+      "success": false,
+      "penalties": ["target not reached", "acceleration_limit"],
+      "metrics": {
+        "duration_s": 25.59,
+        "max_speed_mps": 0.26,
+        "max_abs_acceleration_mps2": 7.83,
+        "minimum_obstacle_distance_m": null,
+        "final_stop_error_m": 38.0,
+        "collision_count": 0,
+        "red_light_violation_count": 0,
+        "road_edge_penalty_count": 0,
+        "timeout": false
+      },
+      "artifacts": {
+        "run_dir": "records/20261205T135438Z-11916/",
+        "scene_static_path": "",
+        "score_screenshot_path": "",
+        "video_path": "",
+        "notes_path": ""
+      },
+      "changes": [],
+      "notes": "The episode ended almost at the start pose. Retained as a failed slope-parking sample."
     }
   ],
   "run_record_template": {

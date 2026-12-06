@@ -4,9 +4,15 @@ from aic_drive.control.safety import SafetyConfig, SafetySupervisor
 from aic_drive.domain import ControlCommand, EgoState, Observation, Pose2D
 
 
-def observation(speed=0.0, obstacle=None, acceleration=0.0, scene_name=""):
+def observation(
+    speed=0.0,
+    obstacle=None,
+    acceleration=0.0,
+    scene_name="",
+    timestamp=0.0,
+):
     return Observation(
-        timestamp_s=0.0,
+        timestamp_s=timestamp,
         ego=EgoState(
             pose=Pose2D(x=0.0, y=0.0, heading_rad=0.0),
             speed_mps=speed,
@@ -55,7 +61,12 @@ class SafetyTests(unittest.TestCase):
         self.assertNotIn("obstacle_stop_distance", decision.reasons)
 
     def test_lane_change_scene_bypasses_adjacent_obstacle_braking(self):
-        supervisor = SafetySupervisor(SafetyConfig(obstacle_stop_distance_m=3.0))
+        supervisor = SafetySupervisor(
+            SafetyConfig(
+                obstacle_stop_distance_m=3.0,
+                throttle_rise_rate_per_s=10.0,
+            )
+        )
         decision = supervisor.apply(
             ControlCommand(throttle=0.2),
             observation(
@@ -70,7 +81,12 @@ class SafetyTests(unittest.TestCase):
         self.assertNotIn("obstacle_stop_distance", decision.reasons)
 
     def test_overtake_scene_bypasses_generic_obstacle_braking(self):
-        supervisor = SafetySupervisor(SafetyConfig(obstacle_stop_distance_m=3.0))
+        supervisor = SafetySupervisor(
+            SafetyConfig(
+                obstacle_stop_distance_m=3.0,
+                throttle_rise_rate_per_s=10.0,
+            )
+        )
         decision = supervisor.apply(
             ControlCommand(throttle=0.2),
             observation(
@@ -147,16 +163,92 @@ class SafetyTests(unittest.TestCase):
         self.assertEqual(decision.command.brake, 0.08)
         self.assertIn("obstacle_slowdown", decision.reasons)
 
-    def test_excessive_acceleration_is_reported_without_braking(self):
+    def test_excessive_acceleration_holds_throttle(self):
         supervisor = SafetySupervisor(SafetyConfig(max_acceleration_mps2=5.0))
         decision = supervisor.apply(
             ControlCommand(throttle=1.0),
             observation(speed=3.0, acceleration=6.0),
             dt_s=0.1,
         )
-        self.assertEqual(decision.command.throttle, 1.0)
+        self.assertEqual(decision.command.throttle, 0.0)
         self.assertEqual(decision.command.brake, 0.0)
         self.assertIn("acceleration_limit", decision.reasons)
+        self.assertIn("acceleration_hold", decision.reasons)
+
+    def test_rising_acceleration_trend_holds_before_soft_limit(self):
+        supervisor = SafetySupervisor(
+            SafetyConfig(
+                acceleration_soft_limit_mps2=3.0,
+                acceleration_preempt_limit_mps2=2.5,
+            )
+        )
+        supervisor.apply(
+            ControlCommand(throttle=0.01),
+            observation(acceleration=0.4, timestamp=1.0),
+            dt_s=0.03,
+        )
+
+        decision = supervisor.apply(
+            ControlCommand(throttle=0.01),
+            observation(acceleration=1.6, timestamp=1.03),
+            dt_s=0.03,
+        )
+
+        self.assertEqual(decision.command.throttle, 0.0)
+        self.assertIn("acceleration_preemptive_hold", decision.reasons)
+        self.assertNotIn("acceleration_limit", decision.reasons)
+
+    def test_acceleration_hold_expires_before_throttle_ramps_again(self):
+        supervisor = SafetySupervisor(
+            SafetyConfig(
+                acceleration_soft_limit_mps2=3.0,
+                acceleration_hold_s=0.5,
+                throttle_rise_rate_per_s=0.2,
+            )
+        )
+        supervisor.apply(
+            ControlCommand(throttle=0.1),
+            observation(acceleration=4.0, timestamp=1.0),
+            dt_s=0.1,
+        )
+
+        recovered = supervisor.apply(
+            ControlCommand(throttle=0.1),
+            observation(timestamp=1.5),
+            dt_s=0.1,
+        )
+
+        self.assertAlmostEqual(recovered.command.throttle, 0.02)
+        self.assertNotIn("acceleration_hold", recovered.reasons)
+        self.assertIn("throttle_rate_limited", recovered.reasons)
+
+    def test_online_response_model_limits_requested_throttle(self):
+        supervisor = SafetySupervisor(
+            SafetyConfig(
+                acceleration_target_mps2=2.5,
+                acceleration_hold_s=0.0,
+                throttle_rise_rate_per_s=10.0,
+            )
+        )
+        supervisor.apply(
+            ControlCommand(throttle=0.01),
+            observation(acceleration=1.0, timestamp=1.0),
+            dt_s=0.1,
+        )
+        supervisor.apply(
+            ControlCommand(throttle=0.01),
+            observation(acceleration=8.0, timestamp=1.1),
+            dt_s=0.1,
+        )
+
+        decision = supervisor.apply(
+            ControlCommand(throttle=0.1),
+            observation(timestamp=1.2),
+            dt_s=0.1,
+        )
+
+        self.assertLess(decision.command.throttle, 0.005)
+        self.assertIn("acceleration_response_limited", decision.reasons)
 
 
 if __name__ == "__main__":

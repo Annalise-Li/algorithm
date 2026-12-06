@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import heapq
 from dataclasses import dataclass
-from math import atan2, cos, hypot, pi, sin, tan
+from math import atan, atan2, ceil, cos, hypot, pi, sin, tan
 
 from aic_drive.domain import ControlCommand, Observation, Vec2
 
@@ -57,8 +57,8 @@ class HybridAStarConfig:
     vehicle_length_m: float = 4.0
     vehicle_width_m: float = 1.8
     obstacle_margin_m: float = 0.25
-    goal_xy_tolerance_m: float = 0.4
-    goal_heading_tolerance_rad: float = 0.2
+    goal_xy_tolerance_m: float = 0.30
+    goal_heading_tolerance_rad: float = 0.20
     max_expansions: int = 14000
     reverse_penalty: float = 1.35
     direction_change_penalty: float = 3.0
@@ -202,7 +202,7 @@ class ParkingPlanner:
         raw_points = self._reconstruct(nodes, goal_index)
         if not raw_points:
             return None
-        points = list(raw_points)
+        points = list(self._densify_points(raw_points))
         forward_distance = 0.0
         reverse_distance = 0.0
         gear_changes = 0
@@ -225,6 +225,53 @@ class ParkingPlanner:
             forward_distance_m=forward_distance,
             gear_changes=gear_changes,
         )
+
+    def _densify_points(
+        self,
+        points: tuple[ParkingPathPoint, ...],
+    ) -> tuple[ParkingPathPoint, ...]:
+        if len(points) < 2:
+            return points
+        dense = [points[0]]
+        for previous, current in zip(points, points[1:]):
+            segment_length = hypot(
+                current.pose.x - previous.pose.x,
+                current.pose.y - previous.pose.y,
+            )
+            if segment_length <= 1e-9:
+                continue
+            samples = max(
+                1,
+                int(
+                    ceil(
+                        segment_length
+                        / max(self.config.arc_sample_m, 1e-6)
+                    )
+                ),
+            )
+            sample_length = segment_length / samples
+            direction = 1.0 if current.gear == "D" else -1.0
+            pose = previous.pose
+            for sample in range(1, samples + 1):
+                pose = self._advance_arc_fraction(
+                    pose,
+                    current.steering,
+                    direction,
+                    sample_length,
+                )
+                fraction = sample / samples
+                dense.append(
+                    ParkingPathPoint(
+                        pose=pose,
+                        gear=current.gear,
+                        steering=current.steering,
+                        cost=(
+                            previous.cost
+                            + (current.cost - previous.cost) * fraction
+                        ),
+                    )
+                )
+        return tuple(dense)
 
     def _advance(
         self,
@@ -474,15 +521,19 @@ class ParkingPlanner:
 
 @dataclass(frozen=True)
 class ParkingFollowerConfig:
+    wheelbase_m: float = 2.7
+    max_steering_rad: float = 0.6
     forward_speed_mps: float = 0.55
     reverse_speed_mps: float = 0.40
-    throttle_gain: float = 0.15
-    max_throttle: float = 0.08
-    max_brake: float = 0.25
-    goal_xy_tolerance_m: float = 0.45
-    goal_heading_tolerance_rad: float = 0.55
+    throttle_gain: float = 0.02
+    brake_gain: float = 0.15
+    max_throttle: float = 0.012
+    max_brake: float = 0.20
+    goal_xy_tolerance_m: float = 0.20
+    goal_heading_tolerance_rad: float = 0.20
     gear_change_speed_mps: float = 0.08
-    steering_correction_gain: float = 0.15
+    path_lookahead_m: float = 0.5
+    progress_search_ahead: int = 35
 
 
 class ParkingPathFollower:
@@ -528,17 +579,18 @@ class ParkingPathFollower:
             observation.ego.pose.y,
             observation.ego.pose.heading_rad,
         )
-        while self._index < len(self.plan.points) - 1:
-            current_point = self.plan.points[self._index].pose
-            next_point = self.plan.points[self._index + 1].pose
-            segment_length = hypot(
-                next_point.x - current_point.x,
-                next_point.y - current_point.y,
-            )
-            if self._segment_progress_m < segment_length:
-                break
-            self._segment_progress_m -= segment_length
-            self._index += 1
+        search_end = min(
+            len(self.plan.points),
+            self._index + self.config.progress_search_ahead + 1,
+        )
+        nearest_index = min(
+            range(self._index, search_end),
+            key=lambda index: hypot(
+                self.plan.points[index].pose.x - current_pose.x,
+                self.plan.points[index].pose.y - current_pose.y,
+            ),
+        )
+        self._index = max(self._index, nearest_index)
 
         goal = self.plan.points[-1].pose
         if self._stopping_for_goal:
@@ -561,26 +613,64 @@ class ParkingPathFollower:
             )
 
         current_gear = self.plan.points[self._index].gear
-        segment_index = min(
-            self._index + 1,
-            len(self.plan.points) - 1,
+        gear_end_index = len(self.plan.points) - 1
+        for index in range(self._index + 1, len(self.plan.points)):
+            if self.plan.points[index].gear != current_gear:
+                gear_end_index = index - 1
+                break
+        if (
+            self._index >= gear_end_index
+            and gear_end_index < len(self.plan.points) - 1
+        ):
+            if speed > self.config.gear_change_speed_mps:
+                return ControlCommand(brake=1.0, gear=current_gear)
+            self._index = gear_end_index + 1
+            current_gear = self.plan.points[self._index].gear
+            gear_end_index = len(self.plan.points) - 1
+            for index in range(self._index + 1, len(self.plan.points)):
+                if self.plan.points[index].gear != current_gear:
+                    gear_end_index = index - 1
+                    break
+        segment_index = self._lookahead_index(
+            self._index,
+            gear_end_index,
         )
         gear = self.plan.points[segment_index].gear
         if gear != current_gear:
             if speed > self.config.gear_change_speed_mps:
                 return ControlCommand(brake=1.0, gear=current_gear)
-            self._index = segment_index
+            self._index = min(
+                segment_index,
+                len(self.plan.points) - 1,
+            )
             current_gear = gear
+            segment_index = self._lookahead_index(
+                self._index,
+                len(self.plan.points) - 1,
+            )
+        if current_gear != self.plan.points[segment_index].gear:
+            if speed > self.config.gear_change_speed_mps:
+                return ControlCommand(brake=1.0, gear=current_gear)
+            self._index = segment_index
+            current_gear = self.plan.points[segment_index].gear
         target = self.plan.points[segment_index]
-        heading_correction = _normalize_angle(
-            target.pose.heading - current_pose.heading
+        dx = target.pose.x - current_pose.x
+        dy = target.pose.y - current_pose.y
+        cos_heading = cos(current_pose.heading)
+        sin_heading = sin(current_pose.heading)
+        local_x = cos_heading * dx + sin_heading * dy
+        local_y = -sin_heading * dx + cos_heading * dy
+        if gear == "R":
+            local_x = -local_x
+            local_y = -local_y
+        distance_sq = max(local_x * local_x + local_y * local_y, 1e-6)
+        steering_angle = atan(
+            2.0 * self.config.wheelbase_m * local_y / distance_sq
         )
-        correction_sign = 1.0 if gear == "D" else -1.0
+        if gear == "R":
+            steering_angle = -steering_angle
         steering = _clamp(
-            self.plan.points[segment_index].steering
-            + correction_sign
-            * self.config.steering_correction_gain
-            * heading_correction,
+            steering_angle / self.config.max_steering_rad,
             -1.0,
             1.0,
         )
@@ -589,6 +679,16 @@ class ParkingPathFollower:
             if gear == "D"
             else self.config.reverse_speed_mps
         )
+        if gear_end_index > self._index:
+            cusp = self.plan.points[gear_end_index].pose
+            cusp_distance = hypot(
+                cusp.x - current_pose.x,
+                cusp.y - current_pose.y,
+            )
+            desired_speed = min(
+                desired_speed,
+                (2.0 * 0.35 * max(0.0, cusp_distance - 0.08)) ** 0.5,
+            )
         speed_error = desired_speed - speed
         if speed_error >= 0.0:
             throttle = _clamp(
@@ -600,7 +700,7 @@ class ParkingPathFollower:
         else:
             throttle = 0.0
             brake = _clamp(
-                -speed_error * self.config.throttle_gain,
+                -speed_error * self.config.brake_gain,
                 0.0,
                 self.config.max_brake,
             )
@@ -613,3 +713,22 @@ class ParkingPathFollower:
 
     def _current_gear(self) -> str:
         return self.plan.points[self._index].gear
+
+    def _lookahead_index(
+        self,
+        start_index: int,
+        end_index: int,
+    ) -> int:
+        index = start_index
+        traveled = 0.0
+        while index < end_index:
+            current = self.plan.points[index].pose
+            following = self.plan.points[index + 1].pose
+            traveled += hypot(
+                following.x - current.x,
+                following.y - current.y,
+            )
+            index += 1
+            if traveled >= self.config.path_lookahead_m:
+                break
+        return index

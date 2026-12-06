@@ -3,6 +3,7 @@ import unittest
 from dataclasses import replace
 
 from aic_drive.control.parking_planner import (
+    HybridAStarConfig,
     ParkingPathFollower,
     ParkingPathPoint,
     ParkingPlan,
@@ -63,6 +64,30 @@ def simulate_follower(plan, observation, max_steps=2000):
 
 
 class ParkingPlannerTests(unittest.TestCase):
+    @staticmethod
+    def _observation_for_scenario(
+        *,
+        scene_name,
+        start,
+        heading,
+        target,
+        slot_heading,
+        obstacles,
+    ):
+        return Observation(
+            timestamp_s=0.0,
+            ego=EgoState(
+                pose=Pose2D(start.x, start.y, heading),
+                speed_mps=0.0,
+                length_m=4.814,
+                width_m=2.18,
+            ),
+            route=(start, target),
+            obstacles=tuple(obstacles),
+            target_point=target,
+            metadata={"scene_name": scene_name},
+        )
+
     def test_parallel_parking_uses_real_obstacle_geometry(self):
         start = Vec2(-6.618, 14.866)
         target = Vec2(-9.78, -2.84)
@@ -118,7 +143,17 @@ class ParkingPlannerTests(unittest.TestCase):
             target.x + 0.5,
         )
         final_state, command = simulate_follower(plan, observation)
-        self.assertEqual(command.gear, "P")
+        self.assertEqual(
+            command.gear,
+            "P",
+            msg=(
+                f"final pose=({final_state.ego.pose.x:.3f}, "
+                f"{final_state.ego.pose.y:.3f}, "
+                f"{final_state.ego.pose.heading_rad:.3f}), "
+                f"speed={final_state.ego.speed_mps:.3f}, "
+                f"plan_gear={command.gear}"
+            ),
+        )
         self.assertLess(
             math.hypot(
                 final_state.ego.pose.x - goal.x,
@@ -179,6 +214,267 @@ class ParkingPlannerTests(unittest.TestCase):
 
         self.assertEqual(first.gear, "D")
         self.assertEqual(shifted.gear, "R")
+
+    def test_parallel_parking_starts_after_slot_on_road_side(self):
+        stage = Vec2(-6.35, -8.597)
+        target = Vec2(-9.78, -2.84)
+        observation_at_stage = Observation(
+            timestamp_s=0.0,
+            ego=EgoState(
+                pose=Pose2D(
+                    x=stage.x,
+                    y=stage.y,
+                    heading_rad=-math.pi / 2.0,
+                ),
+                speed_mps=0.0,
+                length_m=4.814,
+                width_m=2.18,
+            ),
+            route=(stage, target),
+            obstacles=(
+                ObstacleObservation(
+                    id=1,
+                    kind="CAR",
+                    position=Vec2(-9.78, 3.79),
+                    heading_rad=-math.pi / 2.0,
+                    length_m=4.0,
+                    width_m=1.81,
+                ),
+                ObstacleObservation(
+                    id=2,
+                    kind="CAR",
+                    position=Vec2(-9.78, -8.97),
+                    heading_rad=-math.pi / 2.0,
+                    length_m=4.0,
+                    width_m=1.69,
+                ),
+                ObstacleObservation(
+                    id=-1,
+                    kind="PARKING_SLOT",
+                    position=target,
+                    heading_rad=-math.pi / 2.0,
+                    length_m=5.5,
+                    width_m=2.5,
+                ),
+            ),
+            target_point=target,
+            metadata={"scene_name": "平行车道泊车"},
+        )
+
+        plan = ParkingPlanner(
+            HybridAStarConfig(max_expansions=14000)
+        ).plan(
+            observation_at_stage,
+            PlannerPose(target.x, target.y, -math.pi / 2.0),
+        )
+
+        self.assertIsNotNone(plan)
+        self.assertGreater(plan.reversed_distance_m, 0.5)
+        reverse_points = [
+            point
+            for point in plan.points
+            if point.gear == "R"
+        ]
+        self.assertTrue(reverse_points)
+        self.assertGreater(reverse_points[0].pose.y, stage.y)
+        final_state, command = simulate_follower(
+            plan,
+            observation_at_stage,
+        )
+        self.assertEqual(
+            command.gear,
+            "P",
+            msg=(
+                f"final pose=({final_state.ego.pose.x:.3f}, "
+                f"{final_state.ego.pose.y:.3f}, "
+                f"{final_state.ego.pose.heading_rad:.3f}), "
+                f"speed={final_state.ego.speed_mps:.3f}"
+            ),
+        )
+        self.assertLess(
+            math.hypot(
+                final_state.ego.pose.x - target.x,
+                final_state.ego.pose.y - target.y,
+            ),
+            0.5,
+            msg=(
+                f"final pose=({final_state.ego.pose.x:.3f}, "
+                f"{final_state.ego.pose.y:.3f}, "
+                f"{final_state.ego.pose.heading_rad:.3f}), "
+                f"plan end={plan.points[-1].pose}"
+            ),
+        )
+
+    def test_perpendicular_parking_reaches_slot_from_road(self):
+        start = Vec2(-3.08, 1.96)
+        target = Vec2(-7.8, -0.12)
+        slot_heading = 0.0
+        current = self._observation_for_scenario(
+            scene_name="垂直车道泊车",
+            start=start,
+            heading=-2.27,
+            target=target,
+            slot_heading=slot_heading,
+            obstacles=(
+                ObstacleObservation(
+                    1,
+                    "CAR",
+                    Vec2(-8.37, 3.03),
+                    slot_heading,
+                    4.0,
+                    1.81,
+                ),
+                ObstacleObservation(
+                    2,
+                    "CAR",
+                    Vec2(-8.37, -3.05),
+                    slot_heading,
+                    4.0,
+                    1.69,
+                ),
+                ObstacleObservation(
+                    -1,
+                    "PARKING_SLOT",
+                    target,
+                    slot_heading,
+                    5.5,
+                    2.5,
+                ),
+            ),
+        )
+        plan = ParkingPlanner(
+            HybridAStarConfig(max_expansions=14000)
+        ).plan(
+            current,
+            PlannerPose(target.x, target.y, math.pi),
+        )
+
+        self.assertIsNotNone(plan)
+        final_state, command = simulate_follower(plan, current)
+        self.assertEqual(command.gear, "P")
+        self.assertLess(
+            math.hypot(
+                final_state.ego.pose.x - target.x,
+                final_state.ego.pose.y - target.y,
+            ),
+            0.6,
+        )
+
+    def test_irregular_parking_reaches_slot_heading(self):
+        start = Vec2(-8.41, 5.11)
+        target = Vec2(-8.48, -2.04)
+        slot_heading = -0.3722787294503905
+        current = self._observation_for_scenario(
+            scene_name="异形车道泊车",
+            start=start,
+            heading=-1.73,
+            target=target,
+            slot_heading=slot_heading,
+            obstacles=(
+                ObstacleObservation(
+                    1,
+                    "CAR",
+                    Vec2(-8.48, 0.56),
+                    slot_heading,
+                    4.0,
+                    1.81,
+                ),
+                ObstacleObservation(
+                    2,
+                    "CAR",
+                    Vec2(-8.48, -4.61),
+                    slot_heading,
+                    4.0,
+                    1.69,
+                ),
+                ObstacleObservation(
+                    -1,
+                    "PARKING_SLOT",
+                    target,
+                    slot_heading,
+                    5.5,
+                    2.5,
+                ),
+            ),
+        )
+        plan = ParkingPlanner(
+            HybridAStarConfig(max_expansions=14000)
+        ).plan(
+            current,
+            PlannerPose(target.x, target.y, slot_heading),
+        )
+
+        self.assertIsNotNone(plan)
+        final_state, command = simulate_follower(plan, current)
+        self.assertEqual(command.gear, "P")
+        self.assertLess(
+            math.hypot(
+                final_state.ego.pose.x - target.x,
+                final_state.ego.pose.y - target.y,
+            ),
+            0.6,
+        )
+
+    def test_slope_parking_uses_parallel_reverse_staging(self):
+        stage = Vec2(-6.35, -8.597)
+        target = Vec2(-10.09, -2.84)
+        current = self._observation_for_scenario(
+            scene_name="斜坡泊车",
+            start=stage,
+            heading=-math.pi / 2.0,
+            target=target,
+            slot_heading=-math.pi / 2.0,
+            obstacles=(
+                ObstacleObservation(
+                    1,
+                    "CAR",
+                    Vec2(-9.78, 3.79),
+                    -math.pi / 2.0,
+                    4.0,
+                    1.81,
+                ),
+                ObstacleObservation(
+                    2,
+                    "CAR",
+                    Vec2(-9.78, -8.97),
+                    -math.pi / 2.0,
+                    4.0,
+                    1.69,
+                ),
+                ObstacleObservation(
+                    -1,
+                    "PARKING_SLOT",
+                    target,
+                    -math.pi / 2.0,
+                    5.5,
+                    2.5,
+                ),
+            ),
+        )
+        plan = ParkingPlanner(
+            HybridAStarConfig(max_expansions=14000)
+        ).plan(
+            current,
+            PlannerPose(target.x, target.y, -math.pi / 2.0),
+        )
+
+        self.assertIsNotNone(plan)
+        self.assertGreater(plan.reversed_distance_m, 0.5)
+        final_state, command = simulate_follower(plan, current)
+        self.assertEqual(command.gear, "P")
+        self.assertLess(
+            math.hypot(
+                final_state.ego.pose.x - target.x,
+                final_state.ego.pose.y - target.y,
+            ),
+            0.5,
+            msg=(
+                f"slope final pose=({final_state.ego.pose.x:.3f}, "
+                f"{final_state.ego.pose.y:.3f}, "
+                f"{final_state.ego.pose.heading_rad:.3f}), "
+                f"plan end={plan.points[-1].pose}"
+            ),
+        )
 
 
 if __name__ == "__main__":

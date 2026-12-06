@@ -1,4 +1,6 @@
 import unittest
+from dataclasses import replace
+from unittest.mock import Mock
 
 from aic_drive.control.post19_scene_policy import (
     Post19SceneController,
@@ -142,6 +144,68 @@ class Post19ScenePolicyTests(unittest.TestCase):
 
         self.assertEqual(command.throttle, 0.0)
         self.assertGreaterEqual(command.brake, 0.08)
+
+    def test_parallel_parking_staging_stays_on_road_side(self):
+        target = Vec2(-9.78, -2.84)
+        slot = ObstacleObservation(
+            id=-1,
+            kind="PARKING_SLOT",
+            position=target,
+            heading_rad=-1.5707963267948966,
+            length_m=5.5,
+            width_m=2.5,
+        )
+        current = observation(
+            "平行车道泊车",
+            x=-6.618,
+            y=14.866,
+            obstacles=(slot,),
+            target=target,
+        )
+        controller = Post19SceneController()
+
+        stage = controller._parallel_stage_pose(current)
+
+        self.assertIsNotNone(stage)
+        self.assertGreater(stage.x, target.x)
+        self.assertLess(stage.y, target.y)
+        self.assertAlmostEqual(stage.heading, -1.5707963267948966)
+
+    def test_parking_planning_waits_until_vehicle_stops(self):
+        target = Vec2(0.0, 0.0)
+        slot = ObstacleObservation(
+            id=-1,
+            kind="PARKING_SLOT",
+            position=target,
+            heading_rad=0.0,
+            length_m=5.5,
+            width_m=2.5,
+        )
+        planner = Mock()
+        planner.plan.return_value = None
+        controller = Post19SceneController(planner=planner)
+        moving = observation(
+            "垂直车道泊车",
+            x=0.0,
+            y=5.0,
+            speed=2.0,
+            obstacles=(slot,),
+            target=target,
+        )
+
+        command = controller.step(moving, FixedFollower())
+
+        planner.plan.assert_not_called()
+        self.assertGreater(command.brake, 0.0)
+        self.assertLessEqual(command.brake, 0.30)
+
+        stopped = replace(
+            moving,
+            ego=replace(moving.ego, speed_mps=0.0),
+        )
+        controller.step(stopped, FixedFollower())
+
+        planner.plan.assert_called()
 
 
 if __name__ == "__main__":

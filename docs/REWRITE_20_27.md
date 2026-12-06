@@ -30,13 +30,32 @@ Parking uses a Hybrid A* planner with:
 - Final position and heading constraints from `PARKING_SLOT`.
 - A two-stage search: 4,000-node fast attempt, then 14,000-node fallback.
 
+Parallel parking is split into two stages:
+
+1. Follow the driving lane past the target slot.
+2. Stop beside the parked vehicle on the far side of the slot, on the
+   roadway side, and only then plan the reverse maneuver.
+
+The staging direction is selected from the ego travel direction, not from the
+vector pointing back toward the approaching vehicle. This distinction prevents
+the car from entering a parallel slot from the sidewalk side.
+
 The executor:
 
-- Stops before entering a parking maneuver.
-- Follows planned steering feedforward with a small heading correction.
-- Advances path segments by traveled distance.
+- Stops and removes measurement latency before planning from a moving pose.
+- Densifies the planned motion primitives to 0.2 m path samples.
+- Uses direction-aware pure pursuit, including the sign change required while
+  reversing.
 - Stops at cusps before changing between D and R.
 - Brakes before selecting P at the goal.
+- Replans after a two-second no-progress stall instead of holding throttle
+  forever against an obstacle.
+- Limits parking throttle to a low-speed envelope outside the shared
+  acceleration governor.
+
+The shared safety layer also applies measured acceleration feedback, one-step
+trend prediction, zero-throttle hold time, online throttle-to-acceleration
+learning, and throttle-rise limiting.
 
 ## References
 
@@ -53,7 +72,11 @@ clean-room.
 
 - Unit tests cover obstacle mapping, route-target extension, pedestrian
   yielding, blocked green lights, Hybrid A* parking, and D/R cusp changes.
-- Real first-frame geometry from the latest 21-24 runs was replayed through a
-  kinematic bicycle simulator.
-- Latest replay results reached P for all four parking scenes.
-- SmartCar UI validation is still required.
+- Real slot, parked-car, and ego dimensions from recorded runs are replayed
+  through a kinematic bicycle simulator.
+- Parallel parking is tested from a roadway-side pose past the slot and must
+  contain a reverse segment.
+- Perpendicular and irregular parking are tested from recorded approach poses.
+- The complete standard-library test suite passes.
+- SmartCar UI validation remains the release gate; offline replay is not
+  treated as a UI success.

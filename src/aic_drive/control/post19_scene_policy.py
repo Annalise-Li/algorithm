@@ -43,7 +43,9 @@ def _clamp(value: float, lower: float, upper: float) -> float:
 @dataclass(frozen=True)
 class Post19Config:
     parking_route_speed_mps: float = 2.0
-    parking_plan_trigger_m: float = 18.0
+    parking_plan_trigger_m: float = 6.0
+    parking_plan_retry_distance_m: float = 1.2
+    parking_stopped_speed_mps: float = 0.08
     pedestrian_conflict_m: float = 18.0
     pedestrian_route_radius_m: float = 3.5
     pedestrian_yield_m: float = 6.0
@@ -70,6 +72,11 @@ class Post19SceneController:
             HybridAStarConfig(max_expansions=14000)
         )
         self._parking_follower: ParkingPathFollower | None = None
+        self._parallel_stage: PlannerPose | None = None
+        self._parallel_stage_reached = False
+        self._last_parking_plan_position: Vec2 | None = None
+        self._parking_progress_position: Vec2 | None = None
+        self._parking_progress_time_s = 0.0
 
     @staticmethod
     def supports(scene_name: str) -> bool:
@@ -77,6 +84,11 @@ class Post19SceneController:
 
     def reset(self, observation: Observation) -> None:
         self._parking_follower = None
+        self._parallel_stage = None
+        self._parallel_stage_reached = False
+        self._last_parking_plan_position = None
+        self._parking_progress_position = None
+        self._parking_progress_time_s = 0.0
 
     def step(
         self,
@@ -157,31 +169,178 @@ class Post19SceneController:
         if observation.target_point is None:
             return follower.step(observation)
         if self._parking_follower is not None:
-            return self._parking_follower.step(observation)
+            command = self._parking_follower.step(observation)
+            position = observation.ego.pose.position
+            if (
+                self._parking_progress_position is None
+                or position.distance_to(self._parking_progress_position)
+                >= 0.05
+                or observation.ego.speed_mps > 0.08
+            ):
+                self._parking_progress_position = position
+                self._parking_progress_time_s = observation.timestamp_s
+            elif (
+                command.gear in {"D", "R"}
+                and command.throttle > 0.0
+                and observation.timestamp_s
+                - self._parking_progress_time_s
+                >= 2.0
+            ):
+                self._parking_follower = None
+                self._last_parking_plan_position = None
+                return ControlCommand(brake=1.0, gear="D")
+            return command
+        scene_name = str(observation.metadata.get("scene_name", ""))
+        is_parallel = "平行车道泊车" in scene_name or "斜坡泊车" in scene_name
+        if is_parallel and not self._parallel_stage_reached:
+            if self._parallel_stage is None:
+                self._parallel_stage = self._parallel_stage_pose(observation)
+            if self._parallel_stage is None:
+                return ControlCommand(brake=1.0, gear="D")
+            stage_distance = observation.ego.pose.position.distance_to(
+                Vec2(
+                    self._parallel_stage.x,
+                    self._parallel_stage.y,
+                )
+            )
+            if (
+                stage_distance <= 0.55
+                and observation.ego.speed_mps <= 0.08
+            ):
+                self._parallel_stage_reached = True
+            else:
+                stage_route = (
+                    observation.ego.pose.position,
+                    Vec2(
+                        self._parallel_stage.x,
+                        self._parallel_stage.y,
+                    ),
+                )
+                if stage_distance <= 0.8 and observation.ego.speed_mps > 0.08:
+                    return ControlCommand(
+                        brake=self._parking_stop_brake(
+                            observation.ego.speed_mps
+                        ),
+                        gear="D",
+                    )
+                return follower.step(
+                    replace(observation, route=stage_route),
+                    target_speed_mps=0.8,
+                    stop_at_route_end=True,
+                    max_brake=0.25,
+                    throttle_speed_gain_per_mps=0.05,
+                    max_throttle=0.012,
+                    curve_max_throttle=0.008,
+                    curve_lookahead_m=3.0,
+                )
         target_distance = observation.ego.pose.position.distance_to(
             observation.target_point
         )
         if target_distance <= self.config.parking_plan_trigger_m:
-            goal_poses = self._parking_goal_poses(observation)
-            attempts = (
-                (self.planner, goal_poses[:1]),
-                (self.fallback_planner, tuple(reversed(goal_poses))),
+            retry_due = (
+                self._last_parking_plan_position is None
+                or observation.ego.pose.position.distance_to(
+                    self._last_parking_plan_position
+                )
+                >= self.config.parking_plan_retry_distance_m
             )
-            for planner, ordered_goals in attempts:
-                for goal_pose in ordered_goals:
-                    plan = planner.plan(observation, goal_pose)
-                    if plan is not None:
+            if retry_due:
+                if observation.ego.speed_mps > self.config.parking_stopped_speed_mps:
+                    return ControlCommand(
+                        brake=self._parking_stop_brake(
+                            observation.ego.speed_mps
+                        ),
+                        gear="D",
+                    )
+                self._last_parking_plan_position = (
+                    observation.ego.pose.position
+                )
+                goal_poses = self._parking_goal_poses(observation)
+                attempts = (
+                    (self.planner, goal_poses[:1]),
+                    (self.fallback_planner, tuple(reversed(goal_poses))),
+                )
+                for planner, ordered_goals in attempts:
+                    for goal_pose in ordered_goals:
+                        plan = planner.plan(observation, goal_pose)
+                        if plan is None:
+                            continue
+                        if is_parallel and plan.reversed_distance_m < 0.5:
+                            continue
                         self._parking_follower = ParkingPathFollower(plan)
                         return self._parking_follower.step(observation)
         control_observation = self._extend_to_target(observation)
         return follower.step(
             control_observation,
-            target_speed_mps=self.config.parking_route_speed_mps,
+            target_speed_mps=min(
+                self.config.parking_route_speed_mps,
+                2.0,
+            ),
             stop_at_route_end=False,
             max_brake=0.3,
-            curve_max_throttle=0.08,
+            throttle_speed_gain_per_mps=0.05,
+            max_throttle=0.012,
+            curve_max_throttle=0.008,
             curve_lookahead_m=4.0,
         )
+
+    def _parallel_stage_pose(
+        self,
+        observation: Observation,
+    ) -> PlannerPose | None:
+        target = observation.target_point
+        if target is None:
+            return None
+        slots = [
+            obstacle
+            for obstacle in observation.obstacles
+            if obstacle.kind.upper() == "PARKING_SLOT"
+        ]
+        if not slots:
+            return None
+        slot = min(
+            slots,
+            key=lambda obstacle: obstacle.position.distance_to(target),
+        )
+        axis = Vec2(
+            cos(slot.heading_rad),
+            sin(slot.heading_rad),
+        )
+        ego_forward = Vec2(
+            cos(observation.ego.pose.heading_rad),
+            sin(observation.ego.pose.heading_rad),
+        )
+        if axis.x * ego_forward.x + axis.y * ego_forward.y < 0.0:
+            axis = Vec2(-axis.x, -axis.y)
+        to_ego = Vec2(
+            observation.ego.pose.x - target.x,
+            observation.ego.pose.y - target.y,
+        )
+        stage_longitudinal = (
+            slot.length_m / 2.0
+            + observation.ego.length_m / 2.0
+            + 0.6
+        )
+        road_normal = Vec2(-axis.y, axis.x)
+        lateral_component = (
+            road_normal.x * to_ego.x
+            + road_normal.y * to_ego.y
+        )
+        lateral_sign = 1.0 if lateral_component >= 0.0 else -1.0
+        stage_lateral = max(3.6, abs(lateral_component) + 0.2)
+        return PlannerPose(
+            x=target.x
+            + axis.x * stage_longitudinal
+            + road_normal.x * lateral_sign * stage_lateral,
+            y=target.y
+            + axis.y * stage_longitudinal
+            + road_normal.y * lateral_sign * stage_lateral,
+            heading=atan2(axis.y, axis.x),
+        )
+
+    @staticmethod
+    def _parking_stop_brake(speed_mps: float) -> float:
+        return _clamp(0.12 * max(0.0, speed_mps), 0.05, 0.30)
 
     def _blocked_green(
         self,

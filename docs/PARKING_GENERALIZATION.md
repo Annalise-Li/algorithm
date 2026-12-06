@@ -1,0 +1,116 @@
+# Parking Generalization Model
+
+## Purpose
+
+This note records the reusable parking model derived from scenes 21-24. The
+goal is not to memorize coordinates by scene number. The controller consumes
+parking-slot geometry, adjacent obstacle rectangles, ego dimensions, the route,
+and the final slot heading.
+
+## Inputs
+
+Every parking decision uses:
+
+- Ego pose, speed, acceleration, length, and width.
+- `PARKING_SLOT` center, heading, length, and width.
+- Oriented rectangles for parked cars and other physical obstacles.
+- The current ego travel direction.
+- The final slot heading tolerance.
+
+Scene names only select the parking family. Coordinates and obstacle IDs are
+not embedded in the planner.
+
+## Parking Families
+
+### Parallel and slope parking
+
+Parallel maneuvering requires the ego to pass the slot before reversing:
+
+1. Select the slot axis that agrees with the ego travel direction.
+2. Place the staging pose beyond the slot by
+   `slot_length / 2 + ego_length / 2 + clearance`.
+3. Keep the staging pose on the same side of the slot as the driving lane.
+4. Drive to the staging pose and stop.
+5. Plan from the stopped pose and reject paths without a meaningful reverse
+   segment.
+
+Selecting the slot axis by pointing it back toward the approaching ego is
+incorrect. It places the staging pose ahead of the slot and encourages a
+sidewalk-side or forward-entry maneuver.
+
+### Perpendicular parking
+
+Follow the recommended route until the target is close enough for a stable
+final maneuver. Stop completely, then plan a collision-free turn into the bay
+with the slot heading as the terminal constraint.
+
+### Irregular parking
+
+Use the real slot heading rather than forcing the final pose to north, south,
+east, or west. The vehicle must satisfy both center position and heading
+tolerance before selecting `P`.
+
+## Execution Model
+
+Planning from a moving pose creates a stale path start. Parking therefore uses
+this state sequence:
+
+```text
+approach -> stop -> plan from stopped pose -> track -> cusp stop -> change gear
+-> reverse/forward track -> goal stop -> P
+```
+
+The path follower uses:
+
+- 0.2 m densified path samples.
+- A forward/reverse direction-aware lookahead.
+- The reverse steering sign implied by bicycle kinematics.
+- A hard cusp stop before changing to `D`, `R`, or `P`.
+- Goal checks on both position and heading.
+- A no-progress watchdog that aborts the path and replans instead of holding
+  throttle indefinitely.
+
+## Longitudinal Control
+
+Parking throttle is capped at `0.012` and uses a low gain. This is a local
+low-speed envelope, not a replacement for the shared safety layer.
+
+The shared `SafetySupervisor` also contributes:
+
+- Measured acceleration soft limit.
+- One-step acceleration trend prediction.
+- Minimum zero-throttle hold.
+- Online throttle-to-acceleration response learning.
+- Throttle-rise limiting.
+
+The model learns within the episode from physical response. It does not assign
+different throttle constants to scene numbers.
+
+## Failure Labels
+
+Training records preserve all of these outcomes:
+
+- `wrong_longitudinal_stage`: staged ahead of the slot or approached against
+  travel direction.
+- `sidewalk_side_entry`: first reverse/crossing violates the roadway-side
+  staging constraint.
+- `stale_plan_origin`: planning started while the vehicle was still moving.
+- `cusp_without_stop`: gear changed before the vehicle stopped.
+- `slot_heading_error`: position reached but terminal heading is outside
+  tolerance.
+- `selected_p_unfinished`: `P` selected without task completion or score.
+- `stall_no_progress`: commanded D/R throttle with no movement over time.
+- `acceleration_limit`: platform acceleration warning event.
+
+## Verification Matrix
+
+| Family | Required checks |
+|---|---|
+| Perpendicular | Slot center reached, final heading within tolerance, no parked-car overlap |
+| Parallel | Stage past slot, stage on roadway side, reverse distance >= 0.5 m, D/R cusp stop, final pose reached |
+| Irregular | Real slot heading used, adjacent rotated car rectangles respected |
+| Slope | Same parallel staging and reverse constraints; P only after full stop |
+
+Offline replay from recorded real geometry is a pre-check. The SmartCar UI run
+remains the acceptance test because acceleration response, steering rate,
+contact dynamics, and scoring are not fully reproduced by the bicycle model.

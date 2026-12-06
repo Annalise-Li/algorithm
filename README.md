@@ -23,7 +23,13 @@ MetaCar SDK.
 - MetaCar `SceneAPI` adapter and `--adapter metacar` entry point.
 - Hybrid A* parking planner with forward/reverse motion primitives.
 - Structured obstacle rectangles and parking-slot heading constraints.
+- Roadway-side staging, stop-before-planning, and reverse-aware parking control.
 - Standard-library test suite.
+
+Reusable control notes:
+
+- `docs/ACCELERATION_GOVERNOR.md`
+- `docs/PARKING_GENERALIZATION.md`
 
 ## Layout
 
