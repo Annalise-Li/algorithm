@@ -919,6 +919,7 @@
       "score": null,
       "success": false,
       "penalties": ["target not reached", "acceleration_limit"],
+      "failure_labels": ["target_stop_error", "acceleration_limit"],
       "metrics": {
         "duration_s": 21.28,
         "max_speed_mps": 2.91,
@@ -935,7 +936,7 @@
         "scene_static_path": "",
         "score_screenshot_path": "",
         "video_path": "",
-        "notes_path": ""
+        "notes_path": "records/20261206T140648Z-19532/notes.md"
       },
       "changes": [],
       "notes": "The episode ended with the ego at x=-31.415 while the target x was -32.9. Retained as a stopping-distance and pedestrian-interaction failure."
@@ -954,6 +955,7 @@
       "score": null,
       "success": false,
       "penalties": ["parking not evaluated", "acceleration_limit"],
+      "failure_labels": ["parking_not_evaluated", "acceleration_limit"],
       "metrics": {
         "duration_s": 7.75,
         "max_speed_mps": 2.12,
@@ -970,7 +972,7 @@
         "scene_static_path": "",
         "score_screenshot_path": "",
         "video_path": "",
-        "notes_path": ""
+        "notes_path": "records/20261206T141037Z-21876/notes.md"
       },
       "changes": [],
       "notes": "The scene ended at y=16.448 before the previous 18 m parking trigger. This run does not validate parking completion; it remains a failure sample."
@@ -989,6 +991,7 @@
       "score": null,
       "success": false,
       "penalties": ["parking timeout", "acceleration_limit", "stalled against slot boundary"],
+      "failure_labels": ["wrong_longitudinal_approach", "stall_no_progress"],
       "metrics": {
         "duration_s": 167.55,
         "max_speed_mps": 2.12,
@@ -1005,7 +1008,7 @@
         "scene_static_path": "",
         "score_screenshot_path": "",
         "video_path": "",
-        "notes_path": ""
+        "notes_path": "records/20261206T141150Z-26648/notes.md"
       },
       "changes": [
         {
@@ -1031,6 +1034,7 @@
       "score": null,
       "success": false,
       "penalties": ["target not reached", "emergency stop near parked car"],
+      "failure_labels": ["blocked_by_front_parked_car", "target_not_reached"],
       "metrics": {
         "duration_s": 45.09,
         "max_speed_mps": 1.41,
@@ -1047,7 +1051,7 @@
         "scene_static_path": "",
         "score_screenshot_path": "",
         "video_path": "",
-        "notes_path": ""
+        "notes_path": "records/20261205T132519Z-3720/notes.md"
       },
       "changes": [],
       "notes": "The vehicle stopped near the front parked car at y=5.385 instead of entering the irregular slot. Retained as a negative geometry sample."
@@ -1066,6 +1070,7 @@
       "score": null,
       "success": false,
       "penalties": ["timeout", "target not reached"],
+      "failure_labels": ["no_meaningful_motion", "timeout"],
       "metrics": {
         "duration_s": 60.0,
         "max_speed_mps": 0.26,
@@ -1082,7 +1087,7 @@
         "scene_static_path": "",
         "score_screenshot_path": "",
         "video_path": "",
-        "notes_path": ""
+        "notes_path": "records/20261205T135329Z-11916/notes.md"
       },
       "changes": [],
       "notes": "The episode ended after moving only 0.03 m from the starting pose. Retained to show that command generation alone is not sufficient without closed-loop progress."
@@ -1101,6 +1106,7 @@
       "score": null,
       "success": false,
       "penalties": ["parking heading outside tolerance"],
+      "failure_labels": ["slot_heading_error"],
       "metrics": {
         "duration_s": 56.65,
         "max_speed_mps": 2.27,
@@ -1117,7 +1123,7 @@
         "scene_static_path": "",
         "score_screenshot_path": "",
         "video_path": "",
-        "notes_path": ""
+        "notes_path": "records/20261205T132613Z-3720/notes.md"
       },
       "changes": [],
       "notes": "The vehicle selected P near the slot center, but its heading was -2.609 rad against a slot heading of -1.571 rad. Position alone is therefore not a valid parking success label."
@@ -1136,6 +1142,7 @@
       "score": null,
       "success": false,
       "penalties": ["target not reached", "acceleration_limit"],
+      "failure_labels": ["maneuver_not_entered", "acceleration_limit"],
       "metrics": {
         "duration_s": 25.59,
         "max_speed_mps": 0.26,
@@ -1152,7 +1159,7 @@
         "scene_static_path": "",
         "score_screenshot_path": "",
         "video_path": "",
-        "notes_path": ""
+        "notes_path": "records/20261205T135438Z-11916/notes.md"
       },
       "changes": [],
       "notes": "The episode ended almost at the start pose. Retained as a failed slope-parking sample."
@@ -1171,6 +1178,7 @@
       "score": null,
       "success": false,
       "penalties": ["target not reached", "acceleration_limit"],
+      "failure_labels": ["no_path_from_curved_approach", "target_not_reached"],
       "metrics": {
         "duration_s": 17.97,
         "max_speed_mps": 2.22,
@@ -1187,7 +1195,7 @@
         "scene_static_path": "",
         "score_screenshot_path": "",
         "video_path": "",
-        "notes_path": ""
+        "notes_path": "records/20261206T145130Z-10804/notes.md"
       },
       "changes": [],
       "notes": "Stopped at (-3.107, 2.849) with heading -2.193 rad. Hybrid A* has no path from this pose, so perpendicular parking now stages on the roadway side of the slot entrance first."
@@ -1206,6 +1214,7 @@
       "score": null,
       "success": false,
       "penalties": ["slot heading error", "acceleration_limit", "parking timeout"],
+      "failure_labels": ["stage_accepted_too_early", "slot_heading_error"],
       "metrics": {
         "duration_s": 167.58,
         "max_speed_mps": 2.15,
@@ -1222,7 +1231,7 @@
         "scene_static_path": "",
         "score_screenshot_path": "",
         "video_path": "",
-        "notes_path": ""
+        "notes_path": "records/20261206T144754Z-10804/notes.md"
       },
       "changes": [],
       "notes": "The vehicle reached the slot area but ended at (-9.52, -1.82, -4.14 rad) in R. It spent 131 s in D because a 0.55 m stage tolerance accepted a pose 0.65 m short, after which a 6.00 m planning threshold blocked the reverse plan. Stage acceptance and plan triggering are now independent."
@@ -1241,6 +1250,7 @@
       "score": null,
       "success": false,
       "penalties": ["target not reached", "collision", "acceleration_limit"],
+      "failure_labels": ["late_planning_pose", "collision"],
       "metrics": {
         "duration_s": 167.26,
         "max_speed_mps": 2.22,
@@ -1257,7 +1267,7 @@
         "scene_static_path": "",
         "score_screenshot_path": "",
         "video_path": "",
-        "notes_path": ""
+        "notes_path": "records/20261206T145355Z-10804/notes.md"
       },
       "changes": [],
       "notes": "Stopped at target distance 6.12 m, just outside the old 6.00 m planning threshold, then remained in D against the parked cars. Offline Hybrid A* from this exact stopped pose produces a 28.0 m reverse plan that reaches the slot heading."
@@ -1276,6 +1286,7 @@
       "score": null,
       "success": false,
       "penalties": ["target not reached", "reverse launch stall"],
+      "failure_labels": ["reverse_launch_stall", "stall_watchdog_replan_chatter"],
       "metrics": {
         "duration_s": 50.48,
         "max_speed_mps": 1.33,
@@ -1292,7 +1303,7 @@
         "scene_static_path": "",
         "score_screenshot_path": "",
         "video_path": "",
-        "notes_path": ""
+        "notes_path": "records/20261206T150340Z-9940/notes.md"
       },
       "changes": [],
       "notes": "Reached the perpendicular entrance and selected R, but 0.008 throttle with steering already at 0.50 left the vehicle essentially stationary. The 2 s watchdog then replanned. Reverse launch now uses a straight 0.012 pulse and a 4 s stall timeout."
@@ -1311,6 +1322,7 @@
       "score": null,
       "success": false,
       "penalties": ["target not reached", "reverse launch stall"],
+      "failure_labels": ["reverse_launch_stall", "stall_watchdog_replan_chatter"],
       "metrics": {
         "duration_s": 62.78,
         "max_speed_mps": 1.33,
@@ -1327,7 +1339,7 @@
         "scene_static_path": "",
         "score_screenshot_path": "",
         "video_path": "",
-        "notes_path": ""
+        "notes_path": "records/20261206T150716Z-9940/notes.md"
       },
       "changes": [],
       "notes": "Reached the roadway-side parallel stage and selected R at (-6.151, -8.456). A 0.008 reverse request did not produce sustained motion; the stall watchdog then replanned after 2 s. Reverse launch now requests 0.012, starts straight, and waits 4 s before replanning."
@@ -1346,6 +1358,7 @@
       "score": null,
       "success": false,
       "penalties": ["target not reached", "no feasible plan from late pose"],
+      "failure_labels": ["late_planning_pose", "no_feasible_path_behind_front_car"],
       "metrics": {
         "duration_s": 91.46,
         "max_speed_mps": 2.23,
@@ -1362,7 +1375,7 @@
         "scene_static_path": "",
         "score_screenshot_path": "",
         "video_path": "",
-        "notes_path": ""
+        "notes_path": "records/20261206T150939Z-9940/notes.md"
       },
       "changes": [],
       "notes": "Stopped at (-8.45, 4.53), behind the front parked car. Hybrid A* returns no path from this late pose. A pose 7.15 m from the target yields a 12.6 m forward plus 7.0 m reverse maneuver, so the planning trigger is now 7.5 m."
@@ -1380,6 +1393,7 @@
     "command": "",
     "score": null,
     "success": false,
+    "failure_labels": [],
     "penalties": [],
     "metrics": {
       "duration_s": null,
@@ -1422,6 +1436,7 @@
       "notes"
     ],
     "purpose_values": ["exploration", "tuning", "confirmation", "regression", "perturbation"],
+    "optional_fields": ["failure_labels"],
     "metrics_fields": [
       "duration_s",
       "max_speed_mps",

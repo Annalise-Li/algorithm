@@ -212,6 +212,16 @@ YYYYMMDDTHHMMSSZ-s<scene_number>-<purpose>-<short_commit>
 - 碰撞、闯灯、压线、超时、停车误差。
 - 最终车辆位置和目标位置。
 
+失败实验还必须保存：
+
+- `notes.md`：面向人的失败时间线、关键遥测、根因和后续修改。
+- `failure.json`：面向训练和检索的结构化失败标签、失败阶段、
+  关键姿态和对应修复提交。
+
+`training_catalog.json` 中 `success=false` 的记录必须填写
+`artifacts.notes_path`，并尽可能填写 `failure_labels`。原始
+`steps.jsonl` 和 `summary.json` 不得因修复而覆盖或删除。
+
 ### 6.5 人工评价
 
 - 是否有异常抖动。
@@ -234,6 +244,7 @@ records/
     summary.json
     score.png
     notes.md
+    failure.json
 ```
 
 `training_catalog.json` 中的实验记录必须引用该目录。不要复制大型遥测文件到其他
