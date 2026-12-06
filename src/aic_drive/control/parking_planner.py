@@ -525,7 +525,7 @@ class ParkingFollowerConfig:
     max_steering_rad: float = 0.6
     forward_speed_mps: float = 0.55
     reverse_speed_mps: float = 0.40
-    throttle_gain: float = 0.02
+    throttle_gain: float = 0.03
     brake_gain: float = 0.15
     max_throttle: float = 0.012
     max_brake: float = 0.20
@@ -546,6 +546,7 @@ class ParkingPathFollower:
         self.config = config or ParkingFollowerConfig()
         self._index = 0
         self._started = False
+        self._launching = True
         self._stopping_for_goal = False
         self._last_position: Vec2 | None = None
         self._segment_progress_m = 0.0
@@ -626,6 +627,7 @@ class ParkingPathFollower:
                 return ControlCommand(brake=1.0, gear=current_gear)
             self._index = gear_end_index + 1
             current_gear = self.plan.points[self._index].gear
+            self._launching = True
             gear_end_index = len(self.plan.points) - 1
             for index in range(self._index + 1, len(self.plan.points)):
                 if self.plan.points[index].gear != current_gear:
@@ -644,6 +646,7 @@ class ParkingPathFollower:
                 len(self.plan.points) - 1,
             )
             current_gear = gear
+            self._launching = True
             segment_index = self._lookahead_index(
                 self._index,
                 len(self.plan.points) - 1,
@@ -653,6 +656,14 @@ class ParkingPathFollower:
                 return ControlCommand(brake=1.0, gear=current_gear)
             self._index = segment_index
             current_gear = self.plan.points[segment_index].gear
+            self._launching = True
+        if self._launching:
+            if speed <= self.config.gear_change_speed_mps:
+                return ControlCommand(
+                    throttle=self.config.max_throttle,
+                    gear=current_gear,
+                )
+            self._launching = False
         target = self.plan.points[segment_index]
         dx = target.pose.x - current_pose.x
         dy = target.pose.y - current_pose.y

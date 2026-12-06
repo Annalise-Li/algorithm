@@ -418,9 +418,9 @@
       "training_ready": false,
       "required_capabilities": ["parking_slot_localization", "parking_maneuver"],
       "risk_tags": ["collision", "slot_alignment", "road_edge", "parking_timeout"],
-      "run_ids": ["20261206T145130Z-10804", "20261206T141037Z-21876"],
+      "run_ids": ["20261206T150340Z-9940", "20261206T145130Z-10804", "20261206T141037Z-21876"],
       "static_scene_snapshots": [],
-      "notes": "The latest UI run stopped at (-3.107, 2.849) before entering the perpendicular slot. The planner is now staged at the slot entrance before planning."
+      "notes": "The latest run reached the perpendicular entrance and planned, but the reverse launch requested only 0.008 throttle and stayed nearly stationary. The 2 s stall watchdog then replanned into D/R chatter. Reverse launch now requests 0.012 and the watchdog waits 4 s."
     },
     {
       "number": 22,
@@ -436,9 +436,9 @@
       "training_ready": false,
       "required_capabilities": ["parking_slot_localization", "parallel_parking"],
       "risk_tags": ["collision", "slot_alignment", "reverse_control", "parking_timeout"],
-      "run_ids": ["20261206T144754Z-10804", "20261206T141150Z-26648", "20261205T135143Z-11916"],
+      "run_ids": ["20261206T150716Z-9940", "20261206T144754Z-10804", "20261206T141150Z-26648", "20261205T135143Z-11916"],
       "static_scene_snapshots": [],
-      "notes": "The latest run entered the slot but finished at heading -4.14 rad because the parallel stage tolerance was reached early and the final reverse path never started correctly. Stage tolerance and plan triggering are now separated."
+      "notes": "The latest run reached the roadway-side parallel stage and selected R at (-6.151, -8.456), but 0.008 reverse throttle produced no sustained motion. The 2 s watchdog then replanned. Reverse launch and watchdog timing are now corrected."
     },
     {
       "number": 23,
@@ -454,9 +454,9 @@
       "training_ready": false,
       "required_capabilities": ["parking_slot_localization", "irregular_geometry"],
       "risk_tags": ["collision", "slot_alignment", "road_edge", "parking_timeout"],
-      "run_ids": ["20261206T145355Z-10804", "20261205T132519Z-3720", "20261205T135329Z-11916"],
+      "run_ids": ["20261206T150939Z-9940", "20261206T145355Z-10804", "20261205T132519Z-3720", "20261205T135329Z-11916"],
       "static_scene_snapshots": [],
-      "notes": "The latest run stopped at (-8.48, 4.08), 6.12 m from the target, just outside the old 6.00 m planning threshold. The trigger is now 7.00 m and the planner path from this exact pose reaches the slot in offline replay."
+      "notes": "The latest run stopped at (-8.45, 4.53), still behind the front parked car, where Hybrid A* has no path into the angled slot. A pose at 7.15 m yields a 12.6 m forward plus 7.0 m reverse plan. The trigger is now 7.5 m so the maneuver begins before the front car blocks entry."
     },
     {
       "number": 24,
@@ -1261,6 +1261,111 @@
       },
       "changes": [],
       "notes": "Stopped at target distance 6.12 m, just outside the old 6.00 m planning threshold, then remained in D against the parked cars. Offline Hybrid A* from this exact stopped pose produces a 28.0 m reverse plan that reaches the slot heading."
+    },
+    {
+      "run_id": "20261206T150340Z-9940",
+      "scene_id": "s21_perpendicular_parking",
+      "purpose": "tuning",
+      "status": "failed",
+      "started_at_utc": "2026-12-06T15:03:40Z",
+      "git_branch": "feature/scenes-20-27-rewrite",
+      "git_commit": "e8e7f9d",
+      "config_hash": "8790F58A0C3DBBE69B88A3EF1113160E1A71C18A364C99B2BF0012DB79BE872B",
+      "sdk_version": "0.4.0",
+      "command": "$env:PYTHONPATH='src'; .\\.venv\\Scripts\\python.exe -m aic_drive --adapter metacar --sessions 1",
+      "score": null,
+      "success": false,
+      "penalties": ["target not reached", "reverse launch stall"],
+      "metrics": {
+        "duration_s": 50.48,
+        "max_speed_mps": 1.33,
+        "max_abs_acceleration_mps2": 7.02,
+        "minimum_obstacle_distance_m": null,
+        "final_stop_error_m": 5.64,
+        "collision_count": 0,
+        "red_light_violation_count": 0,
+        "road_edge_penalty_count": 0,
+        "timeout": false
+      },
+      "artifacts": {
+        "run_dir": "records/20261206T150340Z-9940/",
+        "scene_static_path": "",
+        "score_screenshot_path": "",
+        "video_path": "",
+        "notes_path": ""
+      },
+      "changes": [],
+      "notes": "Reached the perpendicular entrance and selected R, but 0.008 throttle with steering already at 0.50 left the vehicle essentially stationary. The 2 s watchdog then replanned. Reverse launch now uses a straight 0.012 pulse and a 4 s stall timeout."
+    },
+    {
+      "run_id": "20261206T150716Z-9940",
+      "scene_id": "s22_parallel_parking",
+      "purpose": "tuning",
+      "status": "failed",
+      "started_at_utc": "2026-12-06T15:07:16Z",
+      "git_branch": "feature/scenes-20-27-rewrite",
+      "git_commit": "e8e7f9d",
+      "config_hash": "8790F58A0C3DBBE69B88A3EF1113160E1A71C18A364C99B2BF0012DB79BE872B",
+      "sdk_version": "0.4.0",
+      "command": "$env:PYTHONPATH='src'; .\\.venv\\Scripts\\python.exe -m aic_drive --adapter metacar --sessions 1",
+      "score": null,
+      "success": false,
+      "penalties": ["target not reached", "reverse launch stall"],
+      "metrics": {
+        "duration_s": 62.78,
+        "max_speed_mps": 1.33,
+        "max_abs_acceleration_mps2": 6.60,
+        "minimum_obstacle_distance_m": null,
+        "final_stop_error_m": 6.44,
+        "collision_count": 0,
+        "red_light_violation_count": 0,
+        "road_edge_penalty_count": 0,
+        "timeout": false
+      },
+      "artifacts": {
+        "run_dir": "records/20261206T150716Z-9940/",
+        "scene_static_path": "",
+        "score_screenshot_path": "",
+        "video_path": "",
+        "notes_path": ""
+      },
+      "changes": [],
+      "notes": "Reached the roadway-side parallel stage and selected R at (-6.151, -8.456). A 0.008 reverse request did not produce sustained motion; the stall watchdog then replanned after 2 s. Reverse launch now requests 0.012, starts straight, and waits 4 s before replanning."
+    },
+    {
+      "run_id": "20261206T150939Z-9940",
+      "scene_id": "s23_irregular_parking",
+      "purpose": "tuning",
+      "status": "failed",
+      "started_at_utc": "2026-12-06T15:09:39Z",
+      "git_branch": "feature/scenes-20-27-rewrite",
+      "git_commit": "e8e7f9d",
+      "config_hash": "8790F58A0C3DBBE69B88A3EF1113160E1A71C18A364C99B2BF0012DB79BE872B",
+      "sdk_version": "0.4.0",
+      "command": "$env:PYTHONPATH='src'; .\\.venv\\Scripts\\python.exe -m aic_drive --adapter metacar --sessions 1",
+      "score": null,
+      "success": false,
+      "penalties": ["target not reached", "no feasible plan from late pose"],
+      "metrics": {
+        "duration_s": 91.46,
+        "max_speed_mps": 2.23,
+        "max_abs_acceleration_mps2": 9.12,
+        "minimum_obstacle_distance_m": 0.0,
+        "final_stop_error_m": 6.54,
+        "collision_count": 0,
+        "red_light_violation_count": 0,
+        "road_edge_penalty_count": 0,
+        "timeout": false
+      },
+      "artifacts": {
+        "run_dir": "records/20261206T150939Z-9940/",
+        "scene_static_path": "",
+        "score_screenshot_path": "",
+        "video_path": "",
+        "notes_path": ""
+      },
+      "changes": [],
+      "notes": "Stopped at (-8.45, 4.53), behind the front parked car. Hybrid A* returns no path from this late pose. A pose 7.15 m from the target yields a 12.6 m forward plus 7.0 m reverse maneuver, so the planning trigger is now 7.5 m."
     }
   ],
   "run_record_template": {

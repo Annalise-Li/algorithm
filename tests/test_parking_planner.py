@@ -214,9 +214,10 @@ class ParkingPlannerTests(unittest.TestCase):
 
         self.assertEqual(first.gear, "D")
         self.assertEqual(shifted.gear, "R")
+        self.assertAlmostEqual(shifted.throttle, 0.012)
 
     def test_parallel_parking_starts_after_slot_on_road_side(self):
-        stage = Vec2(-6.35, -8.597)
+        stage = Vec2(-6.151, -8.458)
         target = Vec2(-9.78, -2.84)
         observation_at_stage = Observation(
             timestamp_s=0.0,
@@ -306,7 +307,7 @@ class ParkingPlannerTests(unittest.TestCase):
         )
 
     def test_perpendicular_parking_reaches_slot_from_road(self):
-        start = Vec2(-2.143, -0.12)
+        start = Vec2(-2.144, 0.03)
         target = Vec2(-7.8, -0.12)
         slot_heading = 0.0
         current = self._observation_for_scenario(

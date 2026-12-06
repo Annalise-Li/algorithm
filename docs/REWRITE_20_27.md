@@ -45,7 +45,7 @@ the slot axis toward the ego, stops on the roadway side of the entrance, and
 plans from that stationary pose. This avoids asking Hybrid A* to solve a
 near-singular turn from an arbitrary point on the curved approach.
 
-Stage acceptance (`0.25 m`) and final-plan triggering (`7.0 m`) are separate.
+Stage acceptance (`0.25 m`) and final-plan triggering (`7.5 m`) are separate.
 The previous shared threshold allowed a parallel stage to be declared reached
 while it was still outside the planner's feasible set.
 

@@ -43,10 +43,11 @@ def _clamp(value: float, lower: float, upper: float) -> float:
 @dataclass(frozen=True)
 class Post19Config:
     parking_route_speed_mps: float = 2.0
-    parking_plan_trigger_m: float = 7.0
+    parking_plan_trigger_m: float = 7.5
     parking_plan_retry_distance_m: float = 1.2
     parking_stopped_speed_mps: float = 0.08
     parking_stage_tolerance_m: float = 0.25
+    parking_stall_timeout_s: float = 4.0
     pedestrian_conflict_m: float = 18.0
     pedestrian_route_radius_m: float = 3.5
     pedestrian_yield_m: float = 6.0
@@ -185,7 +186,7 @@ class Post19SceneController:
                 and command.throttle > 0.0
                 and observation.timestamp_s
                 - self._parking_progress_time_s
-                >= 2.0
+                >= self.config.parking_stall_timeout_s
             ):
                 self._parking_follower = None
                 self._last_parking_plan_position = None

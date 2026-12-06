@@ -80,13 +80,19 @@ The path follower uses:
 
 Stage acceptance and plan triggering are separate thresholds. A stage pose
 must be reached within `0.25 m`, while the final planner may trigger from up to
-`7.0 m`. Combining these into one threshold caused the vehicle to accept a
+`7.5 m`. Combining these into one threshold caused the vehicle to accept a
 pose that was still too far from the slot and then fail to trigger the reverse
-plan.
+plan. The angled irregular slot must be planned from before the front parked
+car blocks the approach; stopping at `6.12 m` was already too late.
 
 ## Longitudinal Control
 
-Parking throttle is capped at `0.012` and uses a low gain. This is a local
+Parking throttle is capped at `0.012` and uses a low gain. The speed-error gain
+is high enough that a stationary vehicle requests the full `0.012` at reverse
+launch. Lower requests (`0.008`) were observed to leave the vehicle stationary
+in R until the stall watchdog incorrectly replanned the path.
+
+This is a local
 low-speed envelope, not a replacement for the shared safety layer.
 
 The shared `SafetySupervisor` also contributes:
