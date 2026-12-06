@@ -164,12 +164,43 @@ class Post19ScenePolicyTests(unittest.TestCase):
         )
         controller = Post19SceneController()
 
-        stage = controller._parallel_stage_pose(current)
+        stage = controller._parking_stage_pose(
+            current,
+            is_parallel=True,
+        )
 
         self.assertIsNotNone(stage)
         self.assertGreater(stage.x, target.x)
         self.assertLess(stage.y, target.y)
         self.assertAlmostEqual(stage.heading, -1.5707963267948966)
+
+    def test_perpendicular_parking_stages_at_slot_entrance(self):
+        target = Vec2(-7.8, -0.12)
+        slot = ObstacleObservation(
+            id=-1,
+            kind="PARKING_SLOT",
+            position=target,
+            heading_rad=0.0,
+            length_m=5.5,
+            width_m=2.5,
+        )
+        current = observation(
+            "垂直车道泊车",
+            x=-2.16,
+            y=30.0,
+            obstacles=(slot,),
+            target=target,
+        )
+        controller = Post19SceneController()
+
+        stage = controller._parking_stage_pose(
+            current,
+            is_parallel=False,
+        )
+
+        self.assertIsNotNone(stage)
+        self.assertGreater(stage.x, target.x)
+        self.assertAlmostEqual(stage.y, target.y)
 
     def test_parking_planning_waits_until_vehicle_stops(self):
         target = Vec2(0.0, 0.0)
@@ -185,9 +216,9 @@ class Post19ScenePolicyTests(unittest.TestCase):
         planner.plan.return_value = None
         controller = Post19SceneController(planner=planner)
         moving = observation(
-            "垂直车道泊车",
+            "异形车道泊车",
             x=0.0,
-            y=5.0,
+            y=6.12,
             speed=2.0,
             obstacles=(slot,),
             target=target,

@@ -306,13 +306,13 @@ class ParkingPlannerTests(unittest.TestCase):
         )
 
     def test_perpendicular_parking_reaches_slot_from_road(self):
-        start = Vec2(-3.08, 1.96)
+        start = Vec2(-2.143, -0.12)
         target = Vec2(-7.8, -0.12)
         slot_heading = 0.0
         current = self._observation_for_scenario(
             scene_name="垂直车道泊车",
             start=start,
-            heading=-2.27,
+            heading=-math.pi / 2.0,
             target=target,
             slot_heading=slot_heading,
             obstacles=(

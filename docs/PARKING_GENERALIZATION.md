@@ -40,9 +40,17 @@ sidewalk-side or forward-entry maneuver.
 
 ### Perpendicular parking
 
-Follow the recommended route until the target is close enough for a stable
-final maneuver. Stop completely, then plan a collision-free turn into the bay
-with the slot heading as the terminal constraint.
+Move to the roadway-side entrance of the slot before planning. The entrance
+pose is found by extending the slot axis from the slot center toward the ego:
+
+```text
+stage = slot_center
+      + entrance_axis * (slot_length / 2 + ego_length / 2 + clearance)
+```
+
+Stop at that entrance pose, then plan into the bay with the slot heading as the
+terminal constraint. Planning directly from an arbitrary point on the curved
+approach can have no Hybrid A* solution even when the slot itself is reachable.
 
 ### Irregular parking
 
@@ -69,6 +77,12 @@ The path follower uses:
 - Goal checks on both position and heading.
 - A no-progress watchdog that aborts the path and replans instead of holding
   throttle indefinitely.
+
+Stage acceptance and plan triggering are separate thresholds. A stage pose
+must be reached within `0.25 m`, while the final planner may trigger from up to
+`7.0 m`. Combining these into one threshold caused the vehicle to accept a
+pose that was still too far from the slot and then fail to trigger the reverse
+plan.
 
 ## Longitudinal Control
 
@@ -108,7 +122,8 @@ Training records preserve all of these outcomes:
 |---|---|
 | Perpendicular | Slot center reached, final heading within tolerance, no parked-car overlap |
 | Parallel | Stage past slot, stage on roadway side, reverse distance >= 0.5 m, D/R cusp stop, final pose reached |
-| Irregular | Real slot heading used, adjacent rotated car rectangles respected |
+| Perpendicular | Entrance stage accepted within 0.25 m, final heading within tolerance |
+| Irregular | Real slot heading used, adjacent rotated car rectangles respected, planning begins at 7.0 m |
 | Slope | Same parallel staging and reverse constraints; P only after full stop |
 
 Offline replay from recorded real geometry is a pre-check. The SmartCar UI run

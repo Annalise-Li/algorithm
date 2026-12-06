@@ -43,9 +43,10 @@ def _clamp(value: float, lower: float, upper: float) -> float:
 @dataclass(frozen=True)
 class Post19Config:
     parking_route_speed_mps: float = 2.0
-    parking_plan_trigger_m: float = 6.0
+    parking_plan_trigger_m: float = 7.0
     parking_plan_retry_distance_m: float = 1.2
     parking_stopped_speed_mps: float = 0.08
+    parking_stage_tolerance_m: float = 0.25
     pedestrian_conflict_m: float = 18.0
     pedestrian_route_radius_m: float = 3.5
     pedestrian_yield_m: float = 6.0
@@ -72,8 +73,8 @@ class Post19SceneController:
             HybridAStarConfig(max_expansions=14000)
         )
         self._parking_follower: ParkingPathFollower | None = None
-        self._parallel_stage: PlannerPose | None = None
-        self._parallel_stage_reached = False
+        self._parking_stage: PlannerPose | None = None
+        self._parking_stage_reached = False
         self._last_parking_plan_position: Vec2 | None = None
         self._parking_progress_position: Vec2 | None = None
         self._parking_progress_time_s = 0.0
@@ -84,8 +85,8 @@ class Post19SceneController:
 
     def reset(self, observation: Observation) -> None:
         self._parking_follower = None
-        self._parallel_stage = None
-        self._parallel_stage_reached = False
+        self._parking_stage = None
+        self._parking_stage_reached = False
         self._last_parking_plan_position = None
         self._parking_progress_position = None
         self._parking_progress_time_s = 0.0
@@ -192,28 +193,36 @@ class Post19SceneController:
             return command
         scene_name = str(observation.metadata.get("scene_name", ""))
         is_parallel = "平行车道泊车" in scene_name or "斜坡泊车" in scene_name
-        if is_parallel and not self._parallel_stage_reached:
-            if self._parallel_stage is None:
-                self._parallel_stage = self._parallel_stage_pose(observation)
-            if self._parallel_stage is None:
+        is_perpendicular = (
+            not is_parallel
+            and self._is_perpendicular_parking(observation)
+        )
+        needs_stage = is_parallel or is_perpendicular
+        if needs_stage and not self._parking_stage_reached:
+            if self._parking_stage is None:
+                self._parking_stage = self._parking_stage_pose(
+                    observation,
+                    is_parallel=is_parallel,
+                )
+            if self._parking_stage is None:
                 return ControlCommand(brake=1.0, gear="D")
             stage_distance = observation.ego.pose.position.distance_to(
                 Vec2(
-                    self._parallel_stage.x,
-                    self._parallel_stage.y,
+                    self._parking_stage.x,
+                    self._parking_stage.y,
                 )
             )
             if (
-                stage_distance <= 0.55
+                stage_distance <= self.config.parking_stage_tolerance_m
                 and observation.ego.speed_mps <= 0.08
             ):
-                self._parallel_stage_reached = True
+                self._parking_stage_reached = True
             else:
                 stage_route = (
                     observation.ego.pose.position,
                     Vec2(
-                        self._parallel_stage.x,
-                        self._parallel_stage.y,
+                        self._parking_stage.x,
+                        self._parking_stage.y,
                     ),
                 )
                 if stage_distance <= 0.8 and observation.ego.speed_mps > 0.08:
@@ -284,28 +293,39 @@ class Post19SceneController:
             curve_lookahead_m=4.0,
         )
 
-    def _parallel_stage_pose(
+    def _parking_stage_pose(
         self,
         observation: Observation,
+        *,
+        is_parallel: bool,
     ) -> PlannerPose | None:
         target = observation.target_point
         if target is None:
             return None
-        slots = [
-            obstacle
-            for obstacle in observation.obstacles
-            if obstacle.kind.upper() == "PARKING_SLOT"
-        ]
-        if not slots:
+        slot = self._parking_slot(observation)
+        if slot is None:
             return None
-        slot = min(
-            slots,
-            key=lambda obstacle: obstacle.position.distance_to(target),
-        )
         axis = Vec2(
             cos(slot.heading_rad),
             sin(slot.heading_rad),
         )
+        if not is_parallel:
+            to_ego = Vec2(
+                observation.ego.pose.x - target.x,
+                observation.ego.pose.y - target.y,
+            )
+            if axis.x * to_ego.x + axis.y * to_ego.y < 0.0:
+                axis = Vec2(-axis.x, -axis.y)
+            stage_distance = (
+                slot.length_m / 2.0
+                + observation.ego.length_m / 2.0
+                + 0.5
+            )
+            return PlannerPose(
+                target.x + axis.x * stage_distance,
+                target.y + axis.y * stage_distance,
+                observation.ego.pose.heading_rad,
+            )
         ego_forward = Vec2(
             cos(observation.ego.pose.heading_rad),
             sin(observation.ego.pose.heading_rad),
@@ -336,6 +356,40 @@ class Post19SceneController:
             + axis.y * stage_longitudinal
             + road_normal.y * lateral_sign * stage_lateral,
             heading=atan2(axis.y, axis.x),
+        )
+
+    def _is_perpendicular_parking(
+        self,
+        observation: Observation,
+    ) -> bool:
+        slot = self._parking_slot(observation)
+        if slot is None:
+            return False
+        angle = abs(
+            normalize_angle(
+                observation.ego.pose.heading_rad - slot.heading_rad
+            )
+        )
+        axis_angle = min(angle, 3.141592653589793 - angle)
+        return axis_angle >= 1.35
+
+    @staticmethod
+    def _parking_slot(
+        observation: Observation,
+    ) -> ObstacleObservation | None:
+        target = observation.target_point
+        if target is None:
+            return None
+        candidates = [
+            obstacle
+            for obstacle in observation.obstacles
+            if obstacle.kind.upper() == "PARKING_SLOT"
+        ]
+        if not candidates:
+            return None
+        return min(
+            candidates,
+            key=lambda obstacle: obstacle.position.distance_to(target),
         )
 
     @staticmethod
