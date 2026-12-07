@@ -216,6 +216,94 @@ class ParkingPlannerTests(unittest.TestCase):
         self.assertEqual(shifted.gear, "R")
         self.assertAlmostEqual(shifted.throttle, 0.012)
 
+    def test_reverse_launch_exits_on_position_progress_without_speed(self):
+        points = (
+            ParkingPathPoint(
+                PlannerPose(0.0, 0.0, 0.0),
+                "D",
+                0.0,
+                0.0,
+            ),
+            ParkingPathPoint(
+                PlannerPose(-0.2, 0.0, 0.0),
+                "R",
+                0.0,
+                0.2,
+            ),
+            ParkingPathPoint(
+                PlannerPose(-0.4, 0.05, 0.1),
+                "R",
+                -0.5,
+                0.4,
+            ),
+            ParkingPathPoint(
+                PlannerPose(-0.6, 0.15, 0.2),
+                "R",
+                -0.5,
+                0.6,
+            ),
+        )
+        follower = ParkingPathFollower(ParkingPlan(points, 0.6, 0.0, 1))
+        first = Observation(
+            timestamp_s=0.0,
+            ego=EgoState(
+                pose=Pose2D(0.0, 0.0, 0.0),
+                speed_mps=0.0,
+            ),
+        )
+        moved = replace(
+            first,
+            ego=replace(
+                first.ego,
+                pose=Pose2D(-0.25, 0.0, 0.0),
+                speed_mps=0.0,
+            ),
+        )
+
+        follower.step(first)
+        command = follower.step(moved)
+
+        self.assertEqual(command.gear, "R")
+        self.assertFalse(follower._launching)
+        self.assertNotEqual(command.steering, 0.0)
+
+    def test_follower_brakes_when_path_error_is_excessive(self):
+        points = (
+            ParkingPathPoint(
+                PlannerPose(0.0, 0.0, 0.0),
+                "D",
+                0.0,
+                0.0,
+            ),
+            ParkingPathPoint(
+                PlannerPose(-0.2, 0.0, 0.0),
+                "R",
+                0.0,
+                0.2,
+            ),
+            ParkingPathPoint(
+                PlannerPose(-0.4, 0.0, 0.0),
+                "R",
+                0.0,
+                0.4,
+            ),
+        )
+        follower = ParkingPathFollower(
+            ParkingPlan(points, 0.4, 0.0, 1)
+        )
+        observation = Observation(
+            timestamp_s=0.0,
+            ego=EgoState(
+                pose=Pose2D(-2.0, 0.0, 0.0),
+                speed_mps=2.0,
+            ),
+        )
+
+        command = follower.step(observation)
+
+        self.assertEqual(command.gear, "D")
+        self.assertEqual(command.brake, 1.0)
+
     def test_parallel_parking_starts_after_slot_on_road_side(self):
         stage = Vec2(-6.151, -8.458)
         target = Vec2(-9.78, -2.84)

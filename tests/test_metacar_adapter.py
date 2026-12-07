@@ -134,6 +134,14 @@ class MetacarAdapterTests(unittest.TestCase):
 
         self.assertAlmostEqual(observation.ego.pose.heading_rad, -radians(90.0))
 
+    def test_reverse_speed_uses_absolute_magnitude(self):
+        api = FakeSceneAPI([_message(speed=-2.5)])
+        adapter = MetacarAdapter(api, control_builder=lambda command: command)
+
+        observation = adapter.reset()
+
+        self.assertAlmostEqual(observation.ego.speed_mps, 2.5)
+
     def test_forward_obstacle_lateral_offset_is_exposed(self):
         obstacle = SimpleNamespace(
             pos_x=10.0,

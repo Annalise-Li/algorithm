@@ -321,7 +321,7 @@ class MetacarAdapter:
         sim_car_msg, frames = next(self._stream)
         scene_status = sim_car_msg.scene_status
         timestamp_s = max(0.0, float(scene_status.used_time))
-        speed_mps = max(0.0, float(sim_car_msg.main_vehicle.speed))
+        speed_mps = abs(float(sim_car_msg.main_vehicle.speed))
 
         acceleration_mps2 = 0.0
         if (

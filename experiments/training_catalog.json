@@ -418,9 +418,9 @@
       "training_ready": false,
       "required_capabilities": ["parking_slot_localization", "parking_maneuver"],
       "risk_tags": ["collision", "slot_alignment", "road_edge", "parking_timeout"],
-      "run_ids": ["20261207T022707Z-3660", "20261207T022024Z-24728", "20261206T150340Z-9940", "20261206T145130Z-10804", "20261206T141037Z-21876"],
+      "run_ids": ["20261207T023716Z-24000", "20261207T022707Z-3660", "20261207T022024Z-24728", "20261206T150340Z-9940", "20261206T145130Z-10804", "20261206T141037Z-21876"],
       "static_scene_snapshots": [],
-      "notes": "The latest run used the correct slot heading but started reverse after only 2.8 m of forward staging, causing line crossing and contact with a parked car. Perpendicular parking now pulls forward by 0.8 * ego length before reverse."
+      "notes": "The latest run entered R but the adapter clamped negative reverse speed to zero, so the launch guard never exited and the vehicle reversed more than 250 m. Reverse speed magnitude and position-based launch progress are now preserved."
     },
     {
       "number": 22,
@@ -1471,6 +1471,61 @@
         }
       ],
       "notes": "First reverse point was around (-1.67, -2.37). The front corner had not cleared the parked vehicles, causing collision and slot-line crossing. The corrected pull-forward shifts the first reverse point to about y=-5.20."
+    },
+    {
+      "run_id": "20261207T023716Z-24000",
+      "scene_id": "s21_perpendicular_parking",
+      "purpose": "tuning",
+      "status": "failed",
+      "started_at_utc": "2026-12-07T02:37:16Z",
+      "git_branch": "feature/scenes-20-27-rewrite",
+      "git_commit": "71527ba",
+      "config_hash": "8790F58A0C3DBBE69B88A3EF1113160E1A71C18A364C99B2BF0012DB79BE872B",
+      "sdk_version": "0.4.0",
+      "command": "$env:PYTHONPATH='src'; .\\.venv\\Scripts\\python.exe -m aic_drive --adapter metacar --sessions 1",
+      "score": null,
+      "success": false,
+      "failure_labels": ["reverse_speed_clamped_to_zero", "launch_guard_never_exited", "path_divergence", "target_not_reached"],
+      "penalties": ["target not reached", "path divergence", "excessive reverse travel"],
+      "metrics": {
+        "duration_s": 81.39,
+        "max_speed_mps": 1.324,
+        "max_abs_acceleration_mps2": 6.2095,
+        "minimum_obstacle_distance_m": null,
+        "final_stop_error_m": 259.7,
+        "collision_count": 0,
+        "red_light_violation_count": 0,
+        "road_edge_penalty_count": 0,
+        "timeout": false
+      },
+      "artifacts": {
+        "run_dir": "records/20261207T023716Z-24000/",
+        "scene_static_path": "",
+        "score_screenshot_path": "",
+        "video_path": "",
+        "notes_path": "records/20261207T023716Z-24000/notes.md"
+      },
+      "changes": [
+        {
+          "parameter": "reverse_speed_observation",
+          "old_value": "max(0, signed_speed)",
+          "new_value": "abs(signed_speed)",
+          "reason": "Preserve reverse speed magnitude while direction remains encoded by gear."
+        },
+        {
+          "parameter": "parking_launch_guard",
+          "old_value": "exit only when measured speed exceeds threshold",
+          "new_value": "exit on speed or 0.2 m position progress",
+          "reason": "Prevent a missing reverse-speed signal from leaving steering locked at zero."
+        },
+        {
+          "parameter": "parking_path_error_stop",
+          "old_value": "none",
+          "new_value": "brake at 1.2 m path error",
+          "reason": "Stop runaway divergence before the vehicle leaves the parking area."
+        }
+      ],
+      "notes": "Reverse speed was -35 km/h on the HUD while the adapter exposed zero. The launch guard never exited, steering remained zero, and the vehicle reversed from y=-3.85 to y=259.63."
     }
   ],
   "run_record_template": {

@@ -89,6 +89,12 @@ The path follower uses:
 - Every parking plan must contain at least 0.5 m of reverse travel.
 - A no-progress watchdog that aborts the path and replans instead of holding
   throttle indefinitely.
+- Speed or actual position progress to exit the initial gear launch phase.
+- A 1.2 m path-error hard stop before a diverging path can continue.
+
+MetaCar reports reverse motion as a negative speed. The adapter must expose its
+absolute magnitude because gear selection already carries direction. Clamping
+the value to zero previously caused the launch guard to remain active forever.
 
 Stage acceptance and plan triggering are separate thresholds. A stage pose
 must be reached within `0.25 m`, while the final planner may trigger from up to

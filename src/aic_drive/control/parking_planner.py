@@ -534,6 +534,8 @@ class ParkingFollowerConfig:
     gear_change_speed_mps: float = 0.08
     path_lookahead_m: float = 0.5
     progress_search_ahead: int = 35
+    launch_distance_m: float = 0.20
+    max_path_error_m: float = 1.20
 
 
 class ParkingPathFollower:
@@ -550,6 +552,7 @@ class ParkingPathFollower:
         self._stopping_for_goal = False
         self._last_position: Vec2 | None = None
         self._segment_progress_m = 0.0
+        self._launch_start_position: Vec2 | None = None
 
     @property
     def complete(self) -> bool:
@@ -591,7 +594,25 @@ class ParkingPathFollower:
                 self.plan.points[index].pose.y - current_pose.y,
             ),
         )
+        nearest_path_error = hypot(
+            self.plan.points[nearest_index].pose.x - current_pose.x,
+            self.plan.points[nearest_index].pose.y - current_pose.y,
+        )
         self._index = max(self._index, nearest_index)
+        if (
+            nearest_path_error > self.config.max_path_error_m
+            and current_position.distance_to(
+                Vec2(
+                    self.plan.points[0].pose.x,
+                    self.plan.points[0].pose.y,
+                )
+            )
+            > self.config.launch_distance_m
+        ):
+            return ControlCommand(
+                brake=1.0,
+                gear=self._current_gear(),
+            )
 
         goal = self.plan.points[-1].pose
         if self._stopping_for_goal:
@@ -628,6 +649,7 @@ class ParkingPathFollower:
             self._index = gear_end_index + 1
             current_gear = self.plan.points[self._index].gear
             self._launching = True
+            self._launch_start_position = current_position
             gear_end_index = len(self.plan.points) - 1
             for index in range(self._index + 1, len(self.plan.points)):
                 if self.plan.points[index].gear != current_gear:
@@ -647,6 +669,7 @@ class ParkingPathFollower:
             )
             current_gear = gear
             self._launching = True
+            self._launch_start_position = current_position
             segment_index = self._lookahead_index(
                 self._index,
                 len(self.plan.points) - 1,
@@ -657,13 +680,23 @@ class ParkingPathFollower:
             self._index = segment_index
             current_gear = self.plan.points[segment_index].gear
             self._launching = True
+            self._launch_start_position = current_position
         if self._launching:
-            if speed <= self.config.gear_change_speed_mps:
+            if self._launch_start_position is None:
+                self._launch_start_position = current_position
+            launch_distance = current_position.distance_to(
+                self._launch_start_position
+            )
+            if (
+                speed <= self.config.gear_change_speed_mps
+                and launch_distance < self.config.launch_distance_m
+            ):
                 return ControlCommand(
                     throttle=self.config.max_throttle,
                     gear=current_gear,
                 )
             self._launching = False
+            self._launch_start_position = None
         target = self.plan.points[segment_index]
         dx = target.pose.x - current_pose.x
         dy = target.pose.y - current_pose.y
