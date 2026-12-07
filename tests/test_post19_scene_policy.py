@@ -201,6 +201,9 @@ class Post19ScenePolicyTests(unittest.TestCase):
         self.assertIsNotNone(stage)
         self.assertGreater(stage.x, target.x)
         self.assertAlmostEqual(stage.y, target.y)
+        goals = controller._parking_goal_poses(current)
+        self.assertEqual(len(goals), 1)
+        self.assertAlmostEqual(goals[0].heading, slot.heading_rad)
 
     def test_parking_planning_waits_until_vehicle_stops(self):
         target = Vec2(0.0, 0.0)

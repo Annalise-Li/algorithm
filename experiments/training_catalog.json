@@ -418,9 +418,9 @@
       "training_ready": false,
       "required_capabilities": ["parking_slot_localization", "parking_maneuver"],
       "risk_tags": ["collision", "slot_alignment", "road_edge", "parking_timeout"],
-      "run_ids": ["20261206T150340Z-9940", "20261206T145130Z-10804", "20261206T141037Z-21876"],
+      "run_ids": ["20261207T022024Z-24728", "20261206T150340Z-9940", "20261206T145130Z-10804", "20261206T141037Z-21876"],
       "static_scene_snapshots": [],
-      "notes": "The latest run reached the perpendicular entrance and planned, but the reverse launch requested only 0.008 throttle and stayed nearly stationary. The 2 s stall watchdog then replanned into D/R chatter. Reverse launch now requests 0.012 and the watchdog waits 4 s."
+      "notes": "The latest run reached the slot and selected P with heading -2.81 rad while the slot heading is 0 rad. The terminal heading selection and slot-line alignment are now corrected; all parking plans require reverse travel."
     },
     {
       "number": 22,
@@ -1379,6 +1379,55 @@
       },
       "changes": [],
       "notes": "Stopped at (-8.45, 4.53), behind the front parked car. Hybrid A* returns no path from this late pose. A pose 7.15 m from the target yields a 12.6 m forward plus 7.0 m reverse maneuver, so the planning trigger is now 7.5 m."
+    },
+    {
+      "run_id": "20261207T022024Z-24728",
+      "scene_id": "s21_perpendicular_parking",
+      "purpose": "tuning",
+      "status": "failed",
+      "started_at_utc": "2026-12-07T02:20:24Z",
+      "git_branch": "feature/scenes-20-27-rewrite",
+      "git_commit": "c09cf62",
+      "config_hash": "8790F58A0C3DBBE69B88A3EF1113160E1A71C18A364C99B2BF0012DB79BE872B",
+      "sdk_version": "0.4.0",
+      "command": "$env:PYTHONPATH='src'; .\\.venv\\Scripts\\python.exe -m aic_drive --adapter metacar --sessions 1",
+      "score": null,
+      "success": false,
+      "failure_labels": ["opposite_slot_heading", "not_within_slot_lines", "forward_parking_used"],
+      "penalties": ["opposite slot heading", "outside slot lines", "max steps"],
+      "metrics": {
+        "duration_s": 166.83,
+        "max_speed_mps": 1.33,
+        "max_abs_acceleration_mps2": 6.60,
+        "minimum_obstacle_distance_m": 0.0,
+        "final_stop_error_m": 0.367,
+        "collision_count": 0,
+        "red_light_violation_count": 0,
+        "road_edge_penalty_count": 1,
+        "timeout": true
+      },
+      "artifacts": {
+        "run_dir": "records/20261207T022024Z-24728/",
+        "scene_static_path": "",
+        "score_screenshot_path": "",
+        "video_path": "",
+        "notes_path": "records/20261207T022024Z-24728/notes.md"
+      },
+      "changes": [
+        {
+          "parameter": "perpendicular_parking_goal_heading",
+          "old_value": "nearest of slot heading and slot heading + pi",
+          "new_value": "authoritative slot heading only",
+          "reason": "Park with the front toward the roadway and align with adjacent parked cars."
+        },
+        {
+          "parameter": "parking_reverse_requirement",
+          "old_value": "parallel and slope only",
+          "new_value": "all parking scenes",
+          "reason": "Reject forward-only paths and require reverse entry."
+        }
+      ],
+      "notes": "Selected P at (-7.48, -0.30) with heading -2.81 rad while the authoritative slot heading is 0 rad. The vehicle crossed the slot lines and faced away from the roadway. Terminal heading and reverse-path requirements are now explicit."
     }
   ],
   "run_record_template": {

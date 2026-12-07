@@ -347,10 +347,11 @@ class ParkingPlannerTests(unittest.TestCase):
             HybridAStarConfig(max_expansions=14000)
         ).plan(
             current,
-            PlannerPose(target.x, target.y, math.pi),
+            PlannerPose(target.x, target.y, slot_heading),
         )
 
         self.assertIsNotNone(plan)
+        self.assertGreater(plan.reversed_distance_m, 0.5)
         final_state, command = simulate_follower(plan, current)
         self.assertEqual(command.gear, "P")
         self.assertLess(

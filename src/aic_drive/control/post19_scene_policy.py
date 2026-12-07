@@ -275,7 +275,7 @@ class Post19SceneController:
                         plan = planner.plan(observation, goal_pose)
                         if plan is None:
                             continue
-                        if is_parallel and plan.reversed_distance_m < 0.5:
+                        if plan.reversed_distance_m < 0.5:
                             continue
                         self._parking_follower = ParkingPathFollower(plan)
                         return self._parking_follower.step(observation)
@@ -514,19 +514,12 @@ class Post19SceneController:
             slots,
             key=lambda obstacle: obstacle.position.distance_to(target),
         )
-        approach = atan2(
-            target.y - observation.ego.pose.y,
-            target.x - observation.ego.pose.x,
-        )
-        headings = sorted(
-            (slot.heading_rad, slot.heading_rad + 3.141592653589793),
-            key=lambda candidate: abs(
-                normalize_angle(candidate - approach)
+        return (
+            PlannerPose(
+                target.x,
+                target.y,
+                slot.heading_rad,
             ),
-        )
-        return tuple(
-            PlannerPose(target.x, target.y, heading)
-            for heading in headings
         )
 
     def _pedestrian_clearance(

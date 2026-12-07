@@ -52,6 +52,11 @@ Stop at that entrance pose, then plan into the bay with the slot heading as the
 terminal constraint. Planning directly from an arbitrary point on the curved
 approach can have no Hybrid A* solution even when the slot itself is reachable.
 
+The terminal heading is the authoritative `PARKING_SLOT.heading_rad`. It is not
+selected by proximity to the approach vector and the opposite heading is not a
+substitute. For the perpendicular scene this makes the car reverse into the
+bay, align with the adjacent parked cars, and leave the front facing the road.
+
 ### Irregular parking
 
 Use the real slot heading rather than forcing the final pose to north, south,
@@ -75,6 +80,7 @@ The path follower uses:
 - The reverse steering sign implied by bicycle kinematics.
 - A hard cusp stop before changing to `D`, `R`, or `P`.
 - Goal checks on both position and heading.
+- Every parking plan must contain at least 0.5 m of reverse travel.
 - A no-progress watchdog that aborts the path and replans instead of holding
   throttle indefinitely.
 
