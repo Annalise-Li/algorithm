@@ -37,6 +37,7 @@ def observation(
     *,
     x=0.0,
     y=0.0,
+    heading=0.0,
     speed=0.0,
     route=None,
     target=None,
@@ -46,7 +47,7 @@ def observation(
     return Observation(
         timestamp_s=0.0,
         ego=EgoState(
-            pose=Pose2D(x, y, 0.0),
+            pose=Pose2D(x, y, heading),
             speed_mps=speed,
             length_m=4.0,
             width_m=1.8,
@@ -188,6 +189,7 @@ class Post19ScenePolicyTests(unittest.TestCase):
             "垂直车道泊车",
             x=-2.16,
             y=30.0,
+            heading=-1.5707963267948966,
             obstacles=(slot,),
             target=target,
         )
@@ -200,7 +202,7 @@ class Post19ScenePolicyTests(unittest.TestCase):
 
         self.assertIsNotNone(stage)
         self.assertGreater(stage.x, target.x)
-        self.assertAlmostEqual(stage.y, target.y)
+        self.assertLess(stage.y, target.y - 3.0)
         goals = controller._parking_goal_poses(current)
         self.assertEqual(len(goals), 1)
         self.assertAlmostEqual(goals[0].heading, slot.heading_rad)

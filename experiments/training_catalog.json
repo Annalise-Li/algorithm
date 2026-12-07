@@ -418,9 +418,9 @@
       "training_ready": false,
       "required_capabilities": ["parking_slot_localization", "parking_maneuver"],
       "risk_tags": ["collision", "slot_alignment", "road_edge", "parking_timeout"],
-      "run_ids": ["20261207T022024Z-24728", "20261206T150340Z-9940", "20261206T145130Z-10804", "20261206T141037Z-21876"],
+      "run_ids": ["20261207T022707Z-3660", "20261207T022024Z-24728", "20261206T150340Z-9940", "20261206T145130Z-10804", "20261206T141037Z-21876"],
       "static_scene_snapshots": [],
-      "notes": "The latest run reached the slot and selected P with heading -2.81 rad while the slot heading is 0 rad. The terminal heading selection and slot-line alignment are now corrected; all parking plans require reverse travel."
+      "notes": "The latest run used the correct slot heading but started reverse after only 2.8 m of forward staging, causing line crossing and contact with a parked car. Perpendicular parking now pulls forward by 0.8 * ego length before reverse."
     },
     {
       "number": 22,
@@ -1428,6 +1428,49 @@
         }
       ],
       "notes": "Selected P at (-7.48, -0.30) with heading -2.81 rad while the authoritative slot heading is 0 rad. The vehicle crossed the slot lines and faced away from the roadway. Terminal heading and reverse-path requirements are now explicit."
+    },
+    {
+      "run_id": "20261207T022707Z-3660",
+      "scene_id": "s21_perpendicular_parking",
+      "purpose": "tuning",
+      "status": "failed",
+      "started_at_utc": "2026-12-07T02:27:07Z",
+      "git_branch": "feature/scenes-20-27-rewrite",
+      "git_commit": "8d2959d",
+      "config_hash": "8790F58A0C3DBBE69B88A3EF1113160E1A71C18A364C99B2BF0012DB79BE872B",
+      "sdk_version": "0.4.0",
+      "command": "$env:PYTHONPATH='src'; .\\.venv\\Scripts\\python.exe -m aic_drive --adapter metacar --sessions 1",
+      "score": null,
+      "success": false,
+      "failure_labels": ["reverse_started_too_early", "parked_car_collision", "slot_line_crossing"],
+      "penalties": ["collision with parked car", "slot line crossing", "acceleration_limit"],
+      "metrics": {
+        "duration_s": 138.72,
+        "max_speed_mps": 1.329,
+        "max_abs_acceleration_mps2": 6.3014,
+        "minimum_obstacle_distance_m": 0.0,
+        "final_stop_error_m": null,
+        "collision_count": 1,
+        "red_light_violation_count": 0,
+        "road_edge_penalty_count": 2,
+        "timeout": false
+      },
+      "artifacts": {
+        "run_dir": "records/20261207T022707Z-3660/",
+        "scene_static_path": "",
+        "score_screenshot_path": "",
+        "video_path": "",
+        "notes_path": "records/20261207T022707Z-3660/notes.md"
+      },
+      "changes": [
+        {
+          "parameter": "perpendicular_pull_forward",
+          "old_value": "planner-selected forward segment, about 2.8 m",
+          "new_value": "0.8 * ego length before planning reverse",
+          "reason": "Clear the front corner from parked cars before beginning the reverse arc."
+        }
+      ],
+      "notes": "First reverse point was around (-1.67, -2.37). The front corner had not cleared the parked vehicles, causing collision and slot-line crossing. The corrected pull-forward shifts the first reverse point to about y=-5.20."
     }
   ],
   "run_record_template": {

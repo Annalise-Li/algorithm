@@ -50,6 +50,10 @@ substitute the opposite direction merely because it is closer to the approach
 angle. All parking scenes must also contain a reverse segment of at least
 0.5 m; forward-only entry is rejected.
 
+Perpendicular parking has an additional pull-forward of `0.8 * ego_length`
+after the slot entrance. This delays the first R gear change until the front
+corner and rear swing have enough clearance from adjacent parked vehicles.
+
 Stage acceptance (`0.25 m`) and final-plan triggering (`7.5 m`) are separate.
 The previous shared threshold allowed a parallel stage to be declared reached
 while it was still outside the planner's feasible set.

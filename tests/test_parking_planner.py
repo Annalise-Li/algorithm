@@ -307,7 +307,7 @@ class ParkingPlannerTests(unittest.TestCase):
         )
 
     def test_perpendicular_parking_reaches_slot_from_road(self):
-        start = Vec2(-2.144, 0.03)
+        start = Vec2(-2.144, -3.97)
         target = Vec2(-7.8, -0.12)
         slot_heading = 0.0
         current = self._observation_for_scenario(
@@ -352,6 +352,12 @@ class ParkingPlannerTests(unittest.TestCase):
 
         self.assertIsNotNone(plan)
         self.assertGreater(plan.reversed_distance_m, 0.5)
+        reverse_point = next(
+            point
+            for point in plan.points
+            if point.gear == "R"
+        )
+        self.assertLess(reverse_point.pose.y, -4.5)
         final_state, command = simulate_follower(plan, current)
         self.assertEqual(command.gear, "P")
         self.assertLess(

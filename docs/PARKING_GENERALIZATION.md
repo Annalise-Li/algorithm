@@ -52,6 +52,12 @@ Stop at that entrance pose, then plan into the bay with the slot heading as the
 terminal constraint. Planning directly from an arbitrary point on the curved
 approach can have no Hybrid A* solution even when the slot itself is reachable.
 
+Before reverse begins, continue in the driving direction by an additional
+`0.8 * ego_length`. This is the perpendicular pull-forward stage. Without it,
+Hybrid A* selected a forward leg of only about 2.8 m and the vehicle's front
+corner struck a parked car while entering the slot. With the rule above, the
+first reverse point moves from approximately `y=-2.37` to `y=-5.20`.
+
 The terminal heading is the authoritative `PARKING_SLOT.heading_rad`. It is not
 selected by proximity to the approach vector and the opposite heading is not a
 substitute. For the perpendicular scene this makes the car reverse into the
@@ -134,7 +140,7 @@ Training records preserve all of these outcomes:
 |---|---|
 | Perpendicular | Slot center reached, final heading within tolerance, no parked-car overlap |
 | Parallel | Stage past slot, stage on roadway side, reverse distance >= 0.5 m, D/R cusp stop, final pose reached |
-| Perpendicular | Entrance stage accepted within 0.25 m, final heading within tolerance |
+| Perpendicular | Entrance stage within 0.25 m, 0.8 * ego length pull-forward, final heading within tolerance |
 | Irregular | Real slot heading used, adjacent rotated car rectangles respected, planning begins at 7.0 m |
 | Slope | Same parallel staging and reverse constraints; P only after full stop |
 

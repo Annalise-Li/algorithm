@@ -322,9 +322,18 @@ class Post19SceneController:
                 + observation.ego.length_m / 2.0
                 + 0.5
             )
+            pull_forward = observation.ego.length_m * 0.8
+            ego_forward = Vec2(
+                cos(observation.ego.pose.heading_rad),
+                sin(observation.ego.pose.heading_rad),
+            )
             return PlannerPose(
-                target.x + axis.x * stage_distance,
-                target.y + axis.y * stage_distance,
+                target.x
+                + axis.x * stage_distance
+                + ego_forward.x * pull_forward,
+                target.y
+                + axis.y * stage_distance
+                + ego_forward.y * pull_forward,
                 observation.ego.pose.heading_rad,
             )
         ego_forward = Vec2(
